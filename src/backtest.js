@@ -207,7 +207,7 @@ export function analyse(series, options = {}) {
   else if (wanted > 0.8 && fewest >= needFor(0.8)) level = 0.8;
   out.range = { level, wanted, have: fewest, need: needFor(wanted), coverage: null, checked: 0,
     reason: level === wanted ? null : level ? `A ${Math.round(wanted * 100)}% range needs ${needFor(wanted)} past misses at each step and there are ${fewest}, so an ${Math.round(level * 100)}% range is shown.`
-      : `No range is shown: a ${Math.round(wanted * 100)}% range needs ${needFor(wanted)} past misses at each step and there are ${fewest}.` };
+      : `No range is shown: ${wanted === 0.8 ? 'an' : 'a'} ${Math.round(wanted * 100)}% range needs ${needFor(wanted)} past misses at each step and there are ${fewest}.` };
   const clamp = v => (nonNegative ? Math.max(0, v) : v);
   let running = 0;
   for (let k = 0; k < H; k++) {
