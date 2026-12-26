@@ -15,7 +15,7 @@
   "bin": { "beatnaive": "bin/beatnaive.js" },
   "engines": { "node": ">=20" },
   "scripts": {
-    "test": "node --test \"test/*.test.js\"",
+    "test": "node --test test/reference.test.js test/load.test.js test/backtest.test.js test/cli.test.js",
     "serve": "node bin/serve.js",
     "measure": "node eval/measure.js",
     "samples": "node eval/make-samples.js"
