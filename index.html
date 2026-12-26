@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Forecast sales from a CSV in your browser, and find out honestly whether the forecast is better than repeating the past.">
+<title>beatnaive: is your forecast better than repeating the past?</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>beatnaive</h1>
+  <p class="lead">Forecast sales or any other numbers from a CSV file, and find out whether the forecast is really better than repeating the past.</p>
+  <p class="quiet">Your file is read inside this browser tab. Nothing is uploaded and nothing is saved. A forecast is an estimate from past numbers, not advice.</p>
+</header>
+<main>
+  <section id="load" aria-labelledby="load-title">
+    <h2 id="load-title">1. Choose a file</h2>
+    <p>A CSV with a date column and one or more number columns, or one row per date and product. Daily, weekly or monthly.</p>
+    <div id="drop">
+      <label class="button" for="file">Choose a CSV file</label>
+      <input id="file" type="file" accept=".csv,.tsv,.txt,text/csv,text/plain">
+      <span class="quiet">or drop it here</span>
+    </div>
+    <p class="quiet" id="samples">Or try a made-up sample: </p>
+  </section>
+  <p id="error" role="alert" hidden></p>
+  <section id="setup" aria-labelledby="setup-title" hidden>
+    <h2 id="setup-title">2. Check how it was read</h2>
+    <div id="questions"></div>
+    <div id="check"></div>
+    <details id="options">
+      <summary>Columns and options</summary>
+      <div class="grid" id="fields"></div>
+    </details>
+  </section>
+  <section id="results" aria-labelledby="results-title" hidden>
+    <h2 id="results-title">3. Forecast</h2>
+    <p id="busy" role="status" hidden></p>
+    <div id="all"></div>
+    <div id="one"></div>
+  </section>
+</main>
+<footer>
+  <p><a href="https://github.com/ragnar-lothbrok/beatnaive">Source, methods and measured results on GitHub</a>. MIT licence.</p>
+</footer>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>

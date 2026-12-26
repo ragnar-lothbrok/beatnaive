@@ -1,0 +1,242 @@
+// From CSV text to evenly spaced series. Anything that needs a human decision is returned as a question,
+// never decided quietly.
+
+import { parseCSV, toNumber, guessDecimal, isEmptyCell, isIndianGrouping } from './csv.js';
+import { parseDate, dateOrder, isoDay, fromDay, dayNumber, weekday } from './dates.js';
+
+export function readTable(text) {
+  const { rows, unclosedQuote } = parseCSV(text);
+  if (!rows.length) throw new Error('The file is empty.');
+  const width = Math.max(...rows.map(r => r.length));
+  const looksLikeData = rows[0].some(c => parseDate(c) !== null) && rows[0].some(c => typeof toNumber(c) === 'number' && !Number.isNaN(toNumber(c)));
+  const first = looksLikeData ? [] : rows.shift();
+  const used = new Set();
+  const headers = Array.from({ length: width }, (_, i) => {
+    let name = first[i] || `Column ${i + 1}`;
+    while (used.has(name)) name += ' (again)';
+    used.add(name);
+    return name;
+  });
+  if (!rows.length) throw new Error('The file has a header row but no data under it.');
+  return { headers, rows, unclosedQuote };
+}
+
+const column = (table, i) => table.rows.map(r => r[i] ?? '');
+
+/** A first guess at which column is which. The user can change every part of it. */
+export function guessColumns(table) {
+  const info = table.headers.map((name, i) => {
+    const cells = column(table, i).filter(c => !isEmptyCell(c));
+    const n = cells.length || 1;
+    const decimal = guessDecimal(cells);
+    const dates = cells.filter(c => parseDate(c, 'dmy') !== null || parseDate(c, 'mdy') !== null).length / n;
+    const numbers = cells.filter(c => !Number.isNaN(toNumber(c, decimal))).length / n;
+    return { name, i, filled: cells.length, dates, numbers, distinct: new Set(cells).size };
+  });
+  const filled = info.filter(c => c.filled);
+  const nameIs = (c, re) => (re.test(c.name) ? 1 : 0);
+  const date = filled.filter(c => c.dates > 0.8)
+    .sort((a, b) => nameIs(b, /date|day|week|month|period/i) - nameIs(a, /date|day|week|month|period/i) || b.dates - a.dates)[0];
+  const idLike = /^(id|sr\.?|s\.?\s?no\.?|no\.?|invoice.*|bill.*|order.*(id|no).*|pin.*|phone.*)$/i;
+  const values = filled.filter(c => c !== date && c.numbers > 0.8 && !idLike.test(c.name.trim()));
+  let product = null;
+  if (date && date.distinct < date.filled) {
+    product = filled.filter(c => c !== date && !values.includes(c) && c.distinct > 1 && c.distinct <= c.filled / 2)
+      .sort((a, b) => nameIs(b, /product|item|sku|name|store|shop/i) - nameIs(a, /product|item|sku|name|store|shop/i) || a.i - b.i)[0] ?? null;
+  }
+  return { date: date?.name ?? null, values: values.map(c => c.name), product: product?.name ?? null };
+}
+
+const median = a => { const s = [...a].sort((x, y) => x - y); return s[Math.floor((s.length - 1) / 2)]; };
+
+/** 'daily', 'weekly' or 'monthly' from the distinct days in the file, or null when none fits. */
+export function detectSpacing(days) {
+  const d = [...new Set(days)].sort((a, b) => a - b);
+  if (d.length < 2) return null;
+  const parts = d.map(fromDay);
+  const months = new Set(parts.map(p => p.y * 12 + p.m));
+  const step = median(d.slice(1).map((x, i) => x - d[i]));
+  if (months.size === d.length && step >= 28 && step <= 31) return 'monthly';
+  if (step === 7) return 'weekly';
+  if (step >= 1 && step <= 6) return 'daily';
+  return null;
+}
+
+/** Turns days into period numbers and back, for one spacing. */
+export function calendar(every, anchor = 0) {
+  if (every === 'monthly') return {
+    index: day => { const p = fromDay(day); return p.y * 12 + p.m - 1; },
+    start: i => dayNumber(Math.floor(i / 12), (i % 12) + 1, 1),
+    label: i => `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`,
+  };
+  if (every === 'weekly') {
+    const start = i => anchor + 7 * i;
+    return { index: day => Math.floor((day - anchor) / 7), start, label: i => isoDay(start(i)) };
+  }
+  return { index: day => day, start: i => i, label: i => isoDay(i) };
+}
+
+/**
+ * Build series.
+ * options: date, values[], product, dateOrder 'dmy'|'mdy', every 'auto'|'daily'|'weekly'|'monthly',
+ *   gap 'zero'|'missing', repeats 'sum'|'mean'|'last', lastPeriod 'auto'|'keep'|'drop', today (day number)
+ * Returns { series, questions, notes }. When `questions` is not empty, `series` is empty.
+ */
+export function buildSeries(table, options = {}) {
+  const guess = guessColumns(table);
+  const opt = { every: 'auto', repeats: 'sum', lastPeriod: 'auto', ...options };
+  const dateName = opt.date ?? guess.date;
+  const valueNames = opt.values?.length ? opt.values : opt.product || guess.product ? guess.values.slice(0, 1) : guess.values;
+  const productName = opt.product === undefined ? guess.product : opt.product;
+  const at = name => {
+    const i = table.headers.indexOf(name);
+    if (i < 0) throw new Error(`There is no column called "${name}". The columns are: ${table.headers.join(', ')}.`);
+    return i;
+  };
+  if (!dateName) throw new Error('No date column was found. Choose the column that holds the dates.');
+  if (!valueNames.length) throw new Error('No number column was found. Choose the column to forecast.');
+  const oneOf = (name, allowed) => {
+    if (opt[name] !== undefined && !allowed.includes(opt[name])) throw new Error(`${name} must be one of: ${allowed.join(', ')}.`);
+  };
+  oneOf('every', ['auto', 'daily', 'weekly', 'monthly']);
+  oneOf('gap', ['zero', 'missing']);
+  oneOf('repeats', ['sum', 'mean', 'last']);
+  oneOf('lastPeriod', ['auto', 'keep', 'drop']);
+  oneOf('dateOrder', ['dmy', 'mdy']);
+
+  const questions = [], notes = [];
+  const dateCells = column(table, at(dateName));
+  const found = dateOrder(dateCells);
+  let order = opt.dateOrder;
+  if (!order && found === 'ambiguous') {
+    const example = dateCells.find(c => { const a = parseDate(c, 'dmy'), b = parseDate(c, 'mdy'); return a !== null && a !== b; });
+    questions.push({ kind: 'dateOrder', example,
+      text: `Is ${example} ${isoDay(parseDate(example, 'dmy'))} (day first) or ${isoDay(parseDate(example, 'mdy'))} (month first)?` });
+    return { series: [], questions, notes, columns: { date: dateName, values: valueNames, product: productName } };
+  }
+  if (found === 'mixed') notes.push('Some dates only make sense day first and others only month first. Rows that do not fit the chosen order are left out.');
+  order ??= found === 'mdy' ? 'mdy' : 'dmy';
+
+  const days = dateCells.map(c => (isEmptyCell(c) ? null : parseDate(c, order)));
+  const badDates = dateCells.filter((c, i) => days[i] === null);
+  if (badDates.length) notes.push(`${count(badDates.length, 'row')} left out because the date could not be read (first one: "${String(badDates[0]).slice(0, 40)}").`);
+  const good = days.filter(d => d !== null);
+  if (!good.length) throw new Error(`No dates could be read in the column "${dateName}".`);
+
+  const native = detectSpacing(good);
+  if (!native) throw new Error('The dates are not daily, weekly or monthly. This version handles only those three.');
+  const every = opt.every === 'auto' ? native : opt.every;
+  const rank = { daily: 0, weekly: 1, monthly: 2 };
+  if (rank[every] < rank[native]) throw new Error(`The file is ${native}, so it cannot be split into ${every} numbers.`);
+  if (native === 'weekly' && every === 'monthly') throw new Error('Weekly numbers cannot be turned into months fairly, because some weeks fall in two months. Use weekly.');
+  const grouped = every !== native;
+
+  // Weekly files keep their own weekday. Days grouped into weeks start on Monday.
+  const min = good.reduce((a, b) => Math.min(a, b));
+  let anchor = min - weekday(min);
+  if (native === 'weekly') {
+    const tally = Array(7).fill(0);
+    for (const d of new Set(good)) tally[weekday(d)]++;
+    const main = tally.indexOf(Math.max(...tally));
+    anchor = min - ((weekday(min) - main + 7) % 7);
+    const off = [...new Set(good)].filter(d => weekday(d) !== main).length;
+    if (off) notes.push(`${count(off, 'date')} fell on a different weekday and went into the week they belong to.`);
+  }
+  const fine = calendar(native, anchor), coarse = calendar(every, anchor);
+
+  // Collect numbers per series and period.
+  const bag = new Map();
+  let badNumbers = 0, firstBad = null, indian = false;
+  const pIdx = productName ? at(productName) : -1;
+  for (const v of valueNames) {
+    const vi = at(v), cells = column(table, vi), decimal = guessDecimal(cells);
+    if (decimal === ',') notes.push(`"${v}" uses a comma as the decimal mark, so 1,5 was read as one and a half.`);
+    cells.forEach((cell, r) => {
+      if (days[r] === null) return;
+      const label = productName ? String(table.rows[r][pIdx] ?? '').trim() || '(no name)' : null;
+      const name = label === null ? v : valueNames.length > 1 ? `${label} / ${v}` : label;
+      if (!bag.has(name)) bag.set(name, new Map());
+      const n = toNumber(cell, decimal);
+      if (Number.isNaN(n)) { badNumbers++; firstBad ??= cell; return; }
+      if (n === null) return;
+      if (!indian && isIndianGrouping(cell)) indian = true;
+      const cellsAt = bag.get(name), i = fine.index(days[r]);
+      if (!cellsAt.has(i)) cellsAt.set(i, []);
+      cellsAt.get(i).push(n);
+    });
+  }
+  if (badNumbers) notes.push(`${count(badNumbers, 'cell')} could not be read as a number and ${badNumbers === 1 ? 'is' : 'are'} treated as empty (first one: "${String(firstBad).slice(0, 40)}").`);
+
+  const fileEnd = good.reduce((a, b) => Math.max(a, b));
+  const lastFine = fine.index(fileEnd);
+  const series = [];
+  let gapTotal = 0;
+  for (const [name, cells] of bag) {
+    if (!cells.size) { notes.push(`"${name}" has no numbers and was left out.`); continue; }
+    const from = Math.min(...cells.keys());
+    const values = [], gaps = [];
+    let repeats = 0, copies = 0;
+    for (let i = from; i <= lastFine; i++) {
+      const c = cells.get(i);
+      if (!c) { gaps.push(i); values.push(null); continue; }
+      if (c.length > 1) { repeats++; if (new Set(c).size < c.length) copies++; }
+      values.push(opt.repeats === 'last' ? c[c.length - 1] : c.reduce((a, b) => a + b, 0) / (opt.repeats === 'mean' ? c.length : 1));
+    }
+    gapTotal += gaps.length;
+    const zeros = values.filter(v => v === 0).length;
+    series.push({ name, from, values, issues: { gaps: gaps.length, gapExamples: gaps.slice(0, 3).map(fine.label), repeats, copies, zeros } });
+  }
+  if (!series.length) throw new Error('No numbers were found to forecast.');
+
+  if (gapTotal && !opt.gap) {
+    const s = series.find(x => x.issues.gaps);
+    const unit = { daily: 'day', weekly: 'week', monthly: 'month' }[native];
+    questions.push({ kind: 'gap', count: gapTotal, examples: s.issues.gapExamples,
+      text: `${count(gapTotal, unit)} ${gapTotal === 1 ? 'has' : 'have'} no number (for example ${s.issues.gapExamples.join(', ')}${series.length > 1 ? ` in "${s.name}"` : ''}). Does an empty ${unit} mean zero, or that the number is missing?` });
+  }
+
+  const today = opt.today ?? null;
+  const out = series.map(s => {
+    let values = s.values.map(v => (v === null && opt.gap === 'zero' ? 0 : v));
+    let start = s.from, partial = null, droppedFirst = false, incomplete = 0;
+    if (grouped) {
+      const firstDay = fine.start(s.from), g0 = coarse.index(firstDay), g1 = coarse.index(fileEnd);
+      const groups = [];
+      for (let g = g0; g <= g1; g++) {
+        let sum = 0, missing = false;
+        for (let d = coarse.start(g); d < coarse.start(g + 1); d++) {
+          if (d < firstDay || d > fileEnd) continue;
+          const v = values[d - firstDay];
+          if (v === null) missing = true; else sum += v;
+        }
+        if (missing) incomplete++;
+        groups.push(missing ? null : opt.repeats === 'mean' ? sum / (Math.min(coarse.start(g + 1), fileEnd + 1) - Math.max(coarse.start(g), firstDay)) : sum);
+      }
+      start = g0; values = groups;
+      if (firstDay > coarse.start(g0)) { values = values.slice(1); start++; droppedFirst = true; }
+      if (fileEnd < coarse.start(g1 + 1) - 1) partial = 'incomplete';
+    }
+    const lastIndex = start + values.length - 1;
+    if (today !== null && values.length && coarse.start(lastIndex + 1) - 1 >= today) partial = 'today';
+    let looksLow = false;
+    const seen = values.filter(v => v !== null);
+    if (!partial && every !== 'daily' && seen.length > 8 && values.at(-1) !== null) {
+      const recent = seen.slice(-9, -1);
+      looksLow = Math.min(...recent) > 0 && values.at(-1) < 0.6 * Math.min(...recent);
+    }
+    const drop = values.length > 1 && (opt.lastPeriod === 'drop' || (opt.lastPeriod === 'auto' && partial !== null));
+    const issues = { ...s.issues, partial, looksLow, droppedLast: drop ? { label: coarse.label(lastIndex), value: values.at(-1) } : null, droppedFirst, incomplete };
+    if (drop) values = values.slice(0, -1);
+    return { name: s.name, every, start, values, anchor, issues };
+  });
+  return {
+    series: questions.length ? [] : out.filter(s => s.values.some(v => v !== null)),
+    preview: out, questions, notes,
+    columns: { date: dateName, values: valueNames, product: productName },
+    settings: { dateOrder: order, native, every, gap: opt.gap ?? null, repeats: opt.repeats, lastPeriod: opt.lastPeriod },
+    indian,
+  };
+}
+
+export const labelOf = (series, i) => calendar(series.every, series.anchor).label(series.start + i);
+export const count = (n, word) => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`;

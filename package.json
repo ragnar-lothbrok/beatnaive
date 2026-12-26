@@ -1,0 +1,23 @@
+{
+  "name": "beatnaive",
+  "version": "0.1.0",
+  "description": "Forecast sales from a CSV in the browser, and find out honestly whether the forecast beats repeating the past.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "author": "Raghunandan Gupta",
+  "repository": { "type": "git", "url": "git+https://github.com/ragnar-lothbrok/beatnaive.git" },
+  "homepage": "https://ragnar-lothbrok.github.io/beatnaive/",
+  "bugs": { "url": "https://github.com/ragnar-lothbrok/beatnaive/issues" },
+  "keywords": ["forecasting", "time-series", "backtesting", "holt-winters", "exponential-smoothing", "mase", "csv", "browser"],
+  "main": "src/index.js",
+  "exports": { ".": "./src/index.js" },
+  "bin": { "beatnaive": "bin/beatnaive.js" },
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "serve": "node bin/serve.js",
+    "measure": "node eval/measure.js",
+    "samples": "node eval/make-samples.js"
+  }
+}

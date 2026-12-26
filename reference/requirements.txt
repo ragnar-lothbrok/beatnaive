@@ -1,0 +1,2 @@
+statsmodels==0.15.0
+statsforecast==1.7.6
