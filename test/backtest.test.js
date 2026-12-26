@@ -198,3 +198,11 @@ test('options: steps ahead, season length, number of test points and a shorter l
   assert.equal(quarter.season, 4);
   assert.equal(quarter.verdict.kind, 'better');
 });
+
+test('series with nothing to find: a model is almost never called better', () => {
+  let wins = 0;
+  for (let seed = 100; seed < 120; seed++) for (const kind of ['noise', 'walk', 'seasonalWalk']) {
+    if (monthly(made(kind, 72, seed), { horizon: 3 }).verdict.kind === 'better') wins++;
+  }
+  assert.ok(wins <= 3, `${wins} of 60 were called better; the measured rate is about 1 in 40 (see eval/results.md)`);
+});

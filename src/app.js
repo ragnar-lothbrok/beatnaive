@@ -226,7 +226,7 @@ function render() {
   const chart = h('div', { class: 'chart' });
   one.append(chart, h('div', { class: 'legend' }, h('span', { class: 'past' }, 'Past'), h('span', { class: 'future' }, `Forecast (${chosen.name})`),
     level && h('span', { class: 'band' }, `${level} range`), r.unusual.length > 0 && h('span', { class: 'odd' }, 'Worth a look')));
-  drawChart(chart, { labels, values: series.values, ahead, forecast: r.forecast, unusual: r.unusual, format: n, title: `${series.name}: past numbers and forecast` });
+  drawChart(chart, { labels, values: series.values, ahead, forecast: r.forecast, unusual: r.unusual, format: n, season: r.season, title: `${series.name}: past numbers and forecast` });
   if (r.range.reason) one.append(h('p', { class: 'quiet' }, r.range.reason));
   if (level) one.append(h('p', { class: 'quiet' }, `The range comes from how far this method missed in testing, at each distance ahead. `,
     r.range.coverage !== null ? `Ranges built the same way from earlier misses held ${Math.round(r.range.coverage * 100)}% of the time on later test points (${r.range.checked} checks).`
@@ -276,7 +276,7 @@ function render() {
   else one.append(h('p', {}, 'These past numbers were far from what the method expected one step earlier. They may be real (a festival, a stock-out, a bulk order) or a typing slip. They are worth a look, not errors, and nothing was changed.'),
     h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, unit[0][0].toUpperCase() + unit[0].slice(1)), h('th', { class: 'num' }, 'Number'), h('th', { class: 'num' }, 'Expected about'))),
       h('tbody', {}, r.unusual.slice(0, 30).map(u => h('tr', {}, h('td', {}, labels[u.index]), h('td', { class: 'num' }, n(u.value)), h('td', { class: 'num' }, n(u.expected))))))),
-    r.unusual.length > 30 && h('p', { class: 'quiet' }, `${r.unusual.length - 30} more are not listed.`));
+    r.unusual.length > 30 ? h('p', { class: 'quiet' }, `${r.unusual.length - 30} more are not listed.`) : '');
   if (r.notes.length) one.append(h('h3', {}, 'Notes'), h('ul', {}, r.notes.map(x => h('li', {}, x))));
 }
 

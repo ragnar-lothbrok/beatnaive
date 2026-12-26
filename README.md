@@ -1,0 +1,217 @@
+# beatnaive
+
+Forecast sales or any other numbers from a CSV file, and find out honestly whether the forecast is better than simply repeating the past. It runs in your browser. The file never leaves it.
+
+**Try it: https://ragnar-lothbrok.github.io/beatnaive/**
+
+Most forecasting tools hand you a line into the future and stop there. This one first tests every method on your own history, the way you would have used it, and compares it with three things anyone can do without a tool: repeat the last number, repeat the same period last season, or use the average. If nothing clearly beats those, it says so:
+
+> Nothing here beats repeating last year. Use that.
+
+or
+
+> Not enough history to tell.
+
+A forecast is an estimate made from past numbers. It is not financial or business advice, and it knows nothing about things the past does not show: a new competitor, a price change, a festival that moves.
+
+## Quick start for a shop owner
+
+1. Export your sales to a CSV file. Any spreadsheet can do this with "Save as CSV". You need one column with dates and one or more columns with numbers. One row per day, week or month.
+2. Open https://ragnar-lothbrok.github.io/beatnaive/ and choose the file. To see how it works first, press one of the sample buttons.
+3. Answer the questions it asks, if any. It asks when a date such as 03/04/2026 could be 3 April or 4 March, and when some days have no number: does an empty day mean you sold nothing, or that the number is not known?
+4. Read the sentence at the top of the forecast. It tells you which method to trust and why.
+5. Look at "How much you may need". It turns the forecast into a range for the next few weeks, and takes off what you already have in hand if you type that in.
+6. Press "Download the forecast (CSV)" to keep the numbers.
+
+Numbers written the Indian way (1,23,456) and with a rupee sign are read as they are.
+
+## A worked example
+
+The sample `samples/shop-monthly-sales.csv` is six years of made-up monthly sales for a shop, growing slowly, with a festival peak in October and November and one month when the shop was shut for repairs. This is the real output of the command line tool on it:
+
+```
+$ node bin/beatnaive.js samples/shop-monthly-sales.csv
+
+Sales (Rs): 72 monthly numbers, 2019-01 to 2024-12
+  "Seasonal smoothing (multiplies)" beats repeating last year.
+  It missed by 17,021 per month on average, against 32,115 for "Same period last season" (47% less), and was closer on 35 of 40 test points. It was the best of 5 models tried, and the best of several always looks a little better in testing than it will be in use.
+
+  Method                           Average miss   MASE   Against the baseline to beat   Test points
+  Last value                             46,407   1.73   45% more                      40
+  Same period last season                32,115   1.20   the baseline to beat          40
+  Average of all history                 63,044   2.32   96% more                      40
+  Simple smoothing                       47,308   1.76   47% more, no better           40
+  Smoothing with trend                   46,698   1.74   45% more, no better           40
+  Smoothing with fading trend            48,719   1.81   52% more, no better           40
+  Seasonal smoothing (adds)              19,478   0.72   39% less, clearly better      40
+  Seasonal smoothing (multiplies)        17,021   0.64   47% less, clearly better      40
+  Slow seller (TSB)                                      not tested: only for series with zeros
+
+  Forecast with "Seasonal smoothing (multiplies)", with the 80% range
+  2025-01          2,97,207   2,76,524 to 3,24,429
+  2025-02          2,96,731   2,77,077 to 3,30,105
+  2025-03          3,24,226   3,04,879 to 3,55,791
+  Over the next 3 months you may need between 8,60,477 and 9,87,285 (most likely about 9,18,164).
+  In testing, ranges built this way held 73% of the time (90 checks).
+  Worth a look: 2023-04 was 1,16,350, expected about 2,48,814.
+  Note: The numbers never go below zero, so forecasts and ranges are not allowed to either.
+
+A forecast is an estimate from past numbers. It is not advice.
+```
+
+How to read it:
+
+- **Average miss** is in your own units: on average the forecast was off by this much per month.
+- **MASE** divides the miss by how far "same month last year" was off inside the earlier data. Below 1 is better than that, above 1 is worse.
+- **Test points** is how many times the method was tested. Here each method forecast 3 months ahead from 40 different months in the past, each time seeing only the numbers before that month.
+- **In testing, ranges built this way held 73% of the time** is an honest warning: the 80% range was a little too narrow on this history, because of the repair month. The tool reports this and does not hide it.
+- **Worth a look** is the repair month. Nothing was changed or removed because of it.
+
+The other samples show the other verdicts: `weekly-visitors.csv` gives "Nothing here beats repeating the last value. Use that.", `new-product-short-history.csv` gives "Not enough history to tell.", and `daily-units-by-product.csv` has three products, missing days and a slow seller.
+
+## The methods
+
+Three simple ones that any forecast has to beat:
+
+- **Last value.** Repeats the most recent number.
+- **Same period last season.** Repeats the same weekday last week (daily data), the same week last year (weekly) or the same month last year (monthly).
+- **Average of all history.** Uses the average of every number so far.
+
+Six models:
+
+- **Simple smoothing.** A running average that trusts recent numbers more than old ones. No trend, no season.
+- **Smoothing with trend** (Holt). Also follows a steady rise or fall and continues it in a straight line.
+- **Smoothing with fading trend** (damped trend). Follows a rise or fall but lets it flatten out, which is usually safer further ahead.
+- **Seasonal smoothing (adds)** (Holt-Winters, additive). Level, trend and a seasonal pattern that adds or takes away the same amount each season. Needs two full seasons of history.
+- **Seasonal smoothing (multiplies)** (Holt-Winters, multiplicative). The same, but the seasonal pattern is a percentage, so the peaks grow as sales grow. Needs every number to be above zero.
+- **Slow seller** (TSB, Teunter-Syntetos-Babai). For items that often sell nothing. It tracks how often a sale happens and how big a sale is, separately. Only tried when the series has zeros.
+
+There is no ARIMA and no neural model in this version. All of the code is in `src/methods.js`, about 250 lines, with no dependencies.
+
+Each model has a few settings (how fast it forgets, how fast the trend and the season adapt). They are chosen by trying a grid of values and then smaller steps around the best, to make the one-step miss on the training data as small as possible.
+
+## How the verdict is decided
+
+1. **Test points.** Take a point in the past. Give each method only the numbers before it, let it choose its own settings from those, forecast the number of steps you asked for, and compare with what happened. Move forward one period and repeat. By default the last 40 possible points are used, or 5 times the steps ahead if that is more.
+2. **The baseline to beat** is the best of the three simple methods on those test points.
+3. **A model is called better** only when all three are true: it has at least 8 test points, its average miss is at least 5% smaller than the baseline's, and the gap between them is larger than chance usually gives (a one-sided test at the 1% level on the differences, which allows for the fact that neighbouring test points overlap).
+4. If several models pass, the one with the smallest average miss is used, and the result says that the best of several always looks a little better in testing than it will be in use.
+5. If no model passes, the baseline is used and the headline says so.
+6. With fewer than 6 test points the headline is "Not enough history to tell." A forecast is still shown, with no range.
+
+**Ranges** are not taken from a formula. For each step ahead, the tool takes how far the chosen method missed at that distance in testing and uses those misses to mark the range. An 80% range needs at least 9 misses and a 95% range needs at least 39; with fewer, the range is not shown. It then reports how often a range built the same way from earlier misses held on later test points.
+
+**Unusual points** are past numbers far from what the chosen method expected one step earlier (more than four times the typical gap). They are listed as worth a look. They are never removed or corrected.
+
+## Every option
+
+On the page these are under "Columns and options". On the command line run `node bin/beatnaive.js --help`.
+
+| Option | Command line | What it does | Default |
+|---|---|---|---|
+| Date column | `--date NAME` | Which column holds the dates | guessed |
+| Numbers to forecast | `--value NAME` (repeatable) | Which number columns to forecast | every number column |
+| Product column | `--product NAME` | For files with one row per date and product | guessed |
+| Date order | `--date-order dmy\|mdy` | How to read 03/04/2026. Asked only when the file does not settle it | asked |
+| Empty periods | `--gap zero\|missing` | Whether a period with no number means zero or not known. Asked when there are gaps | asked |
+| Forecast by | `--every daily\|weekly\|monthly` | Add days up into weeks (Monday to Sunday) or months | as in the file |
+| A date that appears twice | `--repeats sum\|mean\|last` | Add up, average or keep the last | sum |
+| Last period | `--last-period auto\|keep\|drop` | A period that is not over yet looks like a drop, so it is left out when it is clearly part-finished | auto |
+| How far ahead | `--steps N` | Periods to forecast. Testing is done at this distance | 14 days, 8 weeks or 3 months |
+| Season length | `--season N` | Periods in one repeat of the pattern; 1 for none | 7, 52 or 12 |
+| Range | `--range 80\|95` | Which range to show | 80 |
+| Most test points | `--tests N` | More is steadier but reaches further back | 40, or 5 times the steps ahead |
+| | `--csv FILE` | Write the forecast as CSV | |
+| | `--json` | Print everything as JSON | |
+
+The CSV has one row per series and period: the forecast, the range, the running total and its range, the method and its settings, the season length, the number of test points, the average miss, MASE and the verdict. Text cells that a spreadsheet could run as a formula (starting with `=`, `+`, `-` or `@`) get a leading apostrophe.
+
+## Run it on your own computer
+
+You need [Node.js](https://nodejs.org) 20 or later. There is nothing to install and no build step.
+
+```
+git clone https://github.com/ragnar-lothbrok/beatnaive.git
+cd beatnaive
+npm test                                              # the tests, about a second
+node bin/beatnaive.js samples/shop-monthly-sales.csv  # the command line tool
+npm run serve                                         # the page, at http://127.0.0.1:8123/
+```
+
+To use the engine in your own code:
+
+```js
+import { readTable, buildSeries, analyse } from './src/index.js';
+import { readFileSync } from 'node:fs';
+
+const table = readTable(readFileSync('samples/shop-monthly-sales.csv', 'utf8'));
+const { series, questions } = buildSeries(table, { gap: 'zero' });
+if (questions.length) throw new Error(questions[0].text);
+const result = analyse(series[0], { horizon: 3 });
+console.log(result.verdict.headline);
+console.log(result.forecast); // [{ step, value, low, high }, ...]
+```
+
+## Measured results
+
+`npm run measure` makes series where the right answer is known, runs the tool on each, and checks the ranges against future values the tool never saw. The full table is in [eval/results.md](eval/results.md). These numbers are from 200 series of each kind and shape (5,600 in all), monthly, weekly and daily.
+
+| What was measured | Result |
+|---|---|
+| Series with nothing to find (noise, random walk, seasonal random walk, slow seller): a model was wrongly called better | 84 of 3,200 (2.6%) |
+| ...of which noise, random walk and seasonal random walk | 23 of 2,400 (1.0%) |
+| ...of which slow sellers | 61 of 800 (7.6%) |
+| Series with a fixed seasonal pattern: a model was called better | 1,320 of 1,600 (83%) |
+| 80% range held for each future value | 79% |
+| 80% range held for the future total over all steps | 74% |
+
+Where it does badly:
+
+- **Slow sellers.** On items with many zeros a model is wrongly called better about 1 time in 13. "Average miss" rewards forecasting low on such items, so a model that forecasts a little under the true average can look better. Treat a win on a slow seller with care.
+- **Totals.** The range for a total over several periods is too narrow: an 80% range held 74% of the time, and as low as 66% for 8 weeks ahead on growing seasonal series. Misses at neighbouring test points move together, so there is less information in them than their count suggests.
+- **Weak seasonal patterns with short history.** With 6 years of monthly data and a seasonal pattern about five times the size of the noise, a model was called better only 34% of the time; the rest of the time the tool said to repeat last year. That is the cautious direction, but it means a real improvement can be missed.
+- **One unusual month** widens or skews the range for a long time, as in the worked example.
+
+## Checked against other software
+
+The smoothing code is compared with `statsmodels` 0.15.0 and the slow-seller code with `statsforecast` 1.7.6, on fixed settings, in `test/reference.test.js`. The numbers from those libraries are in `reference/reference.json` and the script that made them is `reference/make_reference.py`.
+
+- Simple, trend and damped trend: one-step values and 12 forecasts agree to 8 decimal places.
+- Seasonal, additive and multiplicative: one-step values, the final level, trend and seasonal values, and forecasts 1 to 11 agree to 8 decimal places. For the forecast exactly one season ahead (step 12), `statsmodels` uses the seasonal value from a year earlier than the textbook formula does. This tool follows the textbook, and the test checks step 12 against the textbook formula applied to the `statsmodels` states.
+- Slow seller (TSB): agrees to 6 decimal places (`statsforecast` works in 32-bit numbers).
+
+## The tests
+
+`npm test` runs 41 tests with Node's own test runner. They cover:
+
+- the reference values above;
+- no look-ahead: every method is only ever handed values from before its test point, and changing later values changes no earlier result;
+- reading files: quotes, semicolons, Indian and western grouping, currency signs, decimal commas, twelve date layouts, ambiguous date order, weekly and monthly detection, gaps, repeated dates, leap years, a part-finished last period, long and wide tables, files with no header;
+- short history, all zeros, a constant series, one huge outlier, missing values and several products;
+- noise, a random walk and a seasonal random walk keep the simple method; a known seasonal pattern is found;
+- ranges are withheld when there are too few misses;
+- the CSV export defuses formulas;
+- the command line tool on every sample;
+- the page's content security policy, and that the code uses no browser storage.
+
+The page was also checked by hand in Chrome at desktop and phone width.
+
+## Privacy
+
+The page reads the file with the browser's own file reader and does the work in a Web Worker on your device. It makes no requests except for its own files and the samples; a content security policy blocks anything else. It saves nothing: no cookies, no local storage. Closing the tab forgets everything.
+
+## Limits
+
+- Daily, weekly and monthly data only. No hourly, quarterly or yearly data.
+- One seasonal pattern at a time. Daily data gets a weekly pattern; a yearly pattern on top of it is not modelled.
+- Weekly data uses 52 weeks as a year, so "the same week last year" drifts by a day or two each year. Festivals that move between weeks or months (Diwali, Eid, Easter) are not followed.
+- No outside information: no prices, promotions, weather or holidays.
+- The seasonal models need two full seasons of history, so two years for monthly or weekly data.
+- Each product is forecast on its own. The page forecasts at most the 60 largest series in a file in one go.
+- Ranges assume the future misses look like the past ones. See "Where it does badly".
+- Tested in Chrome. It should work in current Firefox and Safari, which support the same features, but that was not checked.
+- The page and messages are in English only.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE). The sample files are made up by `eval/make-samples.js` and contain no real data.

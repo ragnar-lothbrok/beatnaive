@@ -17,8 +17,19 @@ function niceTicks(low, high, count = 5) {
   return ticks;
 }
 
-export function drawChart(host, { labels, values, ahead, forecast, unusual, format, title }) {
-  const MOST = 160;
+export function drawChart(host, data) {
+  const draw = () => paint(host, data, Math.max(280, Math.round(host.clientWidth || 720)));
+  draw();
+  // Redraw at the new width when the page is resized or a phone is turned, so the text stays readable.
+  host.chartWatcher?.disconnect();
+  let width = host.clientWidth;
+  host.chartWatcher = new ResizeObserver(() => { if (Math.abs(host.clientWidth - width) > 4) { width = host.clientWidth; draw(); } });
+  host.chartWatcher.observe(host);
+}
+
+function paint(host, { labels, values, ahead, forecast, unusual, format, title, season = 12 }, W) {
+  // Enough of the past to see the pattern, not so much that the forecast shrinks to a speck.
+  const MOST = Math.min(160, Math.max(24, 3 * season, 6 * forecast.length));
   const from = Math.max(0, values.length - MOST);
   const past = values.slice(from).map((v, i) => ({ label: labels[from + i], value: v, index: from + i }));
   const points = [...past, ...forecast.map((f, i) => ({ label: ahead[i], forecast: f.value, low: f.low, high: f.high }))];
@@ -28,19 +39,19 @@ export function drawChart(host, { labels, values, ahead, forecast, unusual, form
   const ticks = niceTicks(low, high);
   low = ticks[0]; high = ticks.at(-1);
 
-  const W = 720, H = 300, left = 8 + Math.max(...ticks.map(t => format(t).length)) * 7, right = 12, top = 12, bottom = 28;
+  const H = W < 480 ? 230 : 300, left = 8 + Math.max(...ticks.map(t => format(t).length)) * 7, right = 12, top = 12, bottom = 28;
   const x = i => left + (points.length === 1 ? 0.5 : i / (points.length - 1)) * (W - left - right);
   const y = v => top + (1 - (v - low) / (high - low)) * (H - top - bottom);
-  const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${title}. The table below has the forecast numbers.` });
+  const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': `${title}. The table below has the forecast numbers.` });
 
   for (const t of ticks) {
     root.append(svg('line', { x1: left, x2: W - right, y1: y(t), y2: y(t), stroke: 'var(--grid)', 'stroke-width': 1 }));
     root.append(svg('text', { x: left - 6, y: y(t) + 4, 'text-anchor': 'end' }, format(t)));
   }
   root.append(svg('line', { x1: left, x2: W - right, y1: y(low), y2: y(low), stroke: 'var(--axis)', 'stroke-width': 1 }));
-  const every = Math.ceil(points.length / 6);
+  const every = Math.ceil(points.length / Math.max(2, Math.floor((W - left) / 110)));
   for (let i = 0; i < points.length; i += every) {
-    if (x(i) > W - right - 30 && i !== points.length - 1) continue;
+    if (x(i) > W - right - 34) continue;
     root.append(svg('text', { x: x(i), y: H - 8, 'text-anchor': i === 0 ? 'start' : 'middle' }, points[i].label));
   }
 

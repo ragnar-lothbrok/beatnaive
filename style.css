@@ -32,7 +32,9 @@ section { background: var(--surface); border: 1px solid var(--border); border-ra
 button.plain { background: transparent; color: var(--link); border-color: var(--border); padding: 0.25rem 0.6rem; margin: 0.15rem 0.25rem 0.15rem 0; font-size: 0.9rem; }
 #error { background: var(--surface); border: 1px solid var(--warn); border-left-width: 6px; border-radius: 6px; padding: 0.75rem 1rem; max-width: 60rem; }
 .ask { border: 1px solid var(--warn); border-left-width: 6px; border-radius: 6px; padding: 0.6rem 0.9rem; margin: 0.6rem 0; }
-.ask label { display: block; margin: 0.25rem 0; }
+.ask { min-width: 0; }
+.ask legend { float: left; width: 100%; padding: 0; margin-bottom: 0.3rem; }
+.ask label { display: block; margin: 0.25rem 0; clear: both; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.75rem 1rem; margin-top: 0.75rem; }
 .field label, .field .name { display: block; font-size: 0.9rem; font-weight: 600; }
 .field small { display: block; color: var(--ink2); }
@@ -45,13 +47,17 @@ table { border-collapse: collapse; width: 100%; font-size: 0.92rem; margin: 0.4r
 th, td { text-align: left; padding: 0.35rem 0.6rem; border-bottom: 1px solid var(--grid); vertical-align: top; }
 th { color: var(--ink2); font-weight: 600; white-space: nowrap; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td:first-child { white-space: nowrap; }
+#check td:first-child, #one td:first-child small { white-space: normal; }
+#all td:nth-child(2) { min-width: 12rem; }
 tr.picked td { font-weight: 600; }
 .verdict { font-size: 1.35rem; font-weight: 650; line-height: 1.3; margin: 0.25rem 0; }
 .stock { border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem 1rem; margin: 1rem 0; }
+.stock h3 { margin-top: 0; }
 .stock .big { font-size: 1.15rem; font-weight: 600; }
 .stock label { margin-right: 1rem; white-space: nowrap; }
 .chart { position: relative; margin: 0.75rem 0 0.25rem; }
-.chart svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.chart svg { display: block; max-width: 100%; touch-action: pan-y; }
 .chart text { font: 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: var(--ink2); }
 .legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; font-size: 0.85rem; color: var(--ink2); }
 .legend span::before { content: ""; display: inline-block; vertical-align: middle; margin-right: 0.4rem; }
