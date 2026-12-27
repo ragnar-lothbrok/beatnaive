@@ -4,6 +4,10 @@ Forecast sales or any other numbers from a CSV file, and find out honestly wheth
 
 **Try it: https://ragnar-lothbrok.github.io/beatnaive/**
 
+It is for shop owners and small businesses who keep sales in a spreadsheet and want to know how much to order, for anyone who has been handed a forecast and wants to know if it is worth more than "same as last year", and for developers who want a small forecasting engine with no dependencies.
+
+Docs: [overview](https://ragnar-lothbrok.github.io/beatnaive/docs/), [file formats](https://ragnar-lothbrok.github.io/beatnaive/docs/file-format.html), [command line](https://ragnar-lothbrok.github.io/beatnaive/docs/cli.html), [engine API](https://ragnar-lothbrok.github.io/beatnaive/docs/api.html). The same pages are in the `docs/` folder.
+
 Most forecasting tools hand you a line into the future and stop there. This one first tests every method on your own history, the way you would have used it, and compares it with three things anyone can do without a tool: repeat the last number, repeat the same period last season, or use the average. If nothing clearly beats those, it says so:
 
 > Nothing here beats repeating last year. Use that.
@@ -13,6 +17,41 @@ or
 > Not enough history to tell.
 
 A forecast is an estimate made from past numbers. It is not financial or business advice, and it knows nothing about things the past does not show: a new competitor, a price change, a festival that moves.
+
+## Contents
+
+- [What it does](#what-it-does)
+- [Quick start for a shop owner](#quick-start-for-a-shop-owner)
+- [A worked example](#a-worked-example)
+- [The methods](#the-methods)
+- [How the verdict is decided](#how-the-verdict-is-decided)
+- [Every option](#every-option)
+- [Run it on your own computer](#run-it-on-your-own-computer)
+- [Project layout](#project-layout)
+- [Measured results](#measured-results)
+- [Checked against other software](#checked-against-other-software)
+- [The tests](#the-tests)
+- [Privacy](#privacy)
+- [Limits](#limits)
+- [Contributing](#contributing)
+- [Licence](#licence)
+
+## What it does
+
+- **Reads the CSV you already have.** A date column and number columns, or one row per date and product. Commas, semicolons or tabs; Indian (1,23,456) and western grouping; currency signs; decimal commas; many date layouts. Daily, weekly or monthly.
+- **Asks when the file is unclear.** It asks which way round a date such as 03/04/2026 is, and whether a period with no number means zero or not known. It never fills gaps quietly.
+- **Shows what it found.** Gaps, dates that appear twice, zeros, cells it could not read, and a last period that is not over yet.
+- **Tests nine methods on your own history.** Three simple ones (last value, same period last season, average) and six models (simple, trend and fading-trend smoothing, two kinds of seasonal smoothing, one for slow sellers).
+- **Gives one plain verdict.** A model is used only when it clearly beats the best simple method. Otherwise it says to use the simple method, or that there is not enough history to tell.
+- **Gives ranges it can stand behind.** Ranges come from how far the method missed in testing. The tool reports how often such ranges held, and shows no range when there are too few test points.
+- **Lists unusual points** as worth a look, without removing or changing them.
+- **Turns the forecast into "how much you may need"**, less the stock you type in.
+- **Downloads the forecast as CSV**, with the method, settings and test results, safe to open in a spreadsheet.
+- **Handles several products in one file**, each with its own verdict.
+- **Keeps the file on your device.** No upload, no account, nothing saved.
+- **Also works as a command line tool and as a library** in Node, with nothing to install.
+
+Everything here is real and runs on your device. There are no stand-ins, no demo modes and no outside services.
 
 ## Quick start for a shop owner
 
@@ -128,7 +167,7 @@ The CSV has one row per series and period: the forecast, the range, the running 
 
 ## Run it on your own computer
 
-You need [Node.js](https://nodejs.org) 20 or later. There is nothing to install and no build step.
+You need [Node.js](https://nodejs.org) 20 or later and git. There are no dependencies, so there is no `npm install` and no build step. To use the page you need a current browser; it was tested in Chrome.
 
 ```
 git clone https://github.com/ragnar-lothbrok/beatnaive.git
@@ -151,6 +190,32 @@ const result = analyse(series[0], { horizon: 3 });
 console.log(result.verdict.headline);
 console.log(result.forecast); // [{ step, value, low, high }, ...]
 ```
+
+There is no configuration file and no environment variable. `npm run serve -- 8377` serves the page on another port. Every setting is an option on the page, on the command line or in the function call. The full list of functions is in the [engine API](https://ragnar-lothbrok.github.io/beatnaive/docs/api.html) page (`docs/api.html`).
+
+## Project layout
+
+```
+index.html, style.css   the page
+src/csv.js              reading CSV text and numbers
+src/dates.js            reading dates
+src/load.js             from a table to evenly spaced series, and the questions to ask
+src/methods.js          the three simple methods and six models
+src/backtest.js         test points, the verdict, ranges, unusual points
+src/export.js           the CSV download
+src/index.js            what the engine exports
+src/app.js, chart.js    page logic and the chart
+src/worker.js           runs the engine off the main thread
+bin/beatnaive.js        the command line tool
+bin/serve.js            a small local server for the page
+samples/                made-up sample files
+test/                   the tests
+reference/              numbers from other software, and the script that made them
+eval/                   made-up series with known answers, and the measured results
+docs/                   the docs pages
+```
+
+The engine (`src/csv.js` to `src/index.js`) does not touch the page or the file system, so it runs the same in a browser, a Web Worker and Node.
 
 ## Measured results
 
@@ -182,7 +247,7 @@ The smoothing code is compared with `statsmodels` 0.15.0 and the slow-seller cod
 
 ## The tests
 
-`npm test` runs 41 tests with Node's own test runner. They cover:
+`npm test` runs 46 tests with Node's own test runner, in about a second. They cover:
 
 - the reference values above;
 - no look-ahead: every method is only ever handed values from before its test point, and changing later values changes no earlier result;
@@ -192,7 +257,10 @@ The smoothing code is compared with `statsmodels` 0.15.0 and the slow-seller cod
 - ranges are withheld when there are too few misses;
 - the CSV export defuses formulas;
 - the command line tool on every sample;
-- the page's content security policy, and that the code uses no browser storage.
+- the page's content security policy, and that the code uses no browser storage;
+- the docs: every exported function, command line option, method and CSV column is documented, and nothing is documented that does not exist.
+
+To run one file: `node --test test/load.test.js`. `npm run samples` remakes the sample files and `npm run measure` remakes the measured results (about two and a half minutes); both give the same files every time.
 
 The page was also checked by hand in Chrome at desktop and phone width.
 
@@ -211,6 +279,10 @@ The page reads the file with the browser's own file reader and does the work in 
 - Ranges assume the future misses look like the past ones. See "Where it does badly".
 - Tested in Chrome. It should work in current Firefox and Safari, which support the same features, but that was not checked.
 - The page and messages are in English only.
+
+## Contributing
+
+Fixes, tests and new file layouts are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, conventions and what a change needs before it can be merged.
 
 ## Licence
 

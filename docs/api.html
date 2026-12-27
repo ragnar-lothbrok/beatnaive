@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Every function the beatnaive engine exports, with the shape of what it takes and returns.">
+<title>beatnaive engine API</title>
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<nav class="top" aria-label="Docs"><div>
+  <strong>beatnaive</strong>
+  <a href="index.html">Overview</a>
+  <a href="file-format.html">File formats</a>
+  <a href="cli.html">Command line</a>
+  <a href="api.html" aria-current="page">Engine API</a>
+  <a href="../">Open the tool</a>
+</div></nav>
+<main>
+<h1>Engine API</h1>
+<p class="lead">The engine is plain JavaScript modules with no dependencies. It runs in Node 20 or later and in any current browser. Everything below is exported from <code>src/index.js</code>.</p>
+<p>The package is not on npm. Clone the repository and import from the file.</p>
+<pre><code>import { readTable, buildSeries, analyse } from './src/index.js';
+import { readFileSync } from 'node:fs';
+
+const table = readTable(readFileSync('samples/shop-monthly-sales.csv', 'utf8'));
+const { series, questions } = buildSeries(table, { gap: 'zero' });
+if (questions.length) throw new Error(questions[0].text);
+const result = analyse(series[0], { horizon: 3 });
+console.log(result.verdict.headline);
+console.log(result.forecast); // [{ step, value, low, high }, ...]</code></pre>
+<p>The three calls in that snippet are the whole flow: <a href="#api-readTable"><code>readTable</code></a>, <a href="#api-buildSeries"><code>buildSeries</code></a>, <a href="#api-analyse"><code>analyse</code></a>. The rest are the pieces they are built from.</p>
+<p class="quiet">A series is an array of numbers where <code>null</code> means missing. A date is a whole day number: days since 1 January 1970, so time zones cannot move it.</p>
+
+<h2 id="loading">Loading a file</h2>
+
+<div class="fn">
+<h3 id="api-readTable"><code>readTable(text)</code></h3>
+<p>Turns CSV text into <code>{ headers, rows, unclosedQuote }</code>. <code>headers</code> is an array of column names, <code>rows</code> an array of arrays of cell text. If the first row already looks like data, the columns are named <code>Column 1</code>, <code>Column 2</code> and so on. Throws when the file is empty or has a header and nothing under it.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-guessColumns"><code>guessColumns(table)</code></h3>
+<p>A first guess at which column is which: <code>{ date, values, product }</code>, where <code>date</code> and <code>product</code> are column names or <code>null</code> and <code>values</code> is an array of names. Columns that look like an id, invoice number or phone number are not offered as values.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-buildSeries"><code>buildSeries(table, options)</code></h3>
+<p>Turns a table into evenly spaced series. Anything that needs a human decision comes back as a question.</p>
+<div class="scroll"><table>
+  <thead><tr><th>Option</th><th>Values</th><th>Default</th></tr></thead>
+  <tbody>
+    <tr><td><code>date</code></td><td>name of the date column</td><td>guessed</td></tr>
+    <tr><td><code>values</code></td><td>array of number column names</td><td>guessed</td></tr>
+    <tr><td><code>product</code></td><td>name of the product column, or <code>null</code> for none</td><td>guessed</td></tr>
+    <tr><td><code>dateOrder</code></td><td><code>'dmy'</code> or <code>'mdy'</code></td><td>from the file; asked if unclear</td></tr>
+    <tr><td><code>every</code></td><td><code>'auto'</code>, <code>'daily'</code>, <code>'weekly'</code>, <code>'monthly'</code></td><td><code>'auto'</code></td></tr>
+    <tr><td><code>gap</code></td><td><code>'zero'</code> or <code>'missing'</code></td><td>asked if there are gaps</td></tr>
+    <tr><td><code>repeats</code></td><td><code>'sum'</code>, <code>'mean'</code>, <code>'last'</code></td><td><code>'sum'</code></td></tr>
+    <tr><td><code>lastPeriod</code></td><td><code>'auto'</code>, <code>'keep'</code>, <code>'drop'</code></td><td><code>'auto'</code></td></tr>
+    <tr><td><code>today</code></td><td>day number; a last period that ends on or after it counts as part-finished</td><td>not used</td></tr>
+  </tbody>
+</table></div>
+<p>Returns:</p>
+<div class="scroll"><table>
+  <thead><tr><th>Key</th><th>What it holds</th></tr></thead>
+  <tbody>
+    <tr><td><code>series</code></td><td>The series to forecast. Empty while <code>questions</code> is not empty.</td></tr>
+    <tr><td><code>questions</code></td><td>Open questions: <code>{ kind, text, ... }</code> with <code>kind</code> <code>'dateOrder'</code> (answer with the <code>dateOrder</code> option) or <code>'gap'</code> (answer with <code>gap</code>).</td></tr>
+    <tr><td><code>preview</code></td><td>Every series as read, including ones with no numbers, for showing what was found.</td></tr>
+    <tr><td><code>notes</code></td><td>Things noticed while reading, as sentences.</td></tr>
+    <tr><td><code>columns</code></td><td><code>{ date, values, product }</code> as used.</td></tr>
+    <tr><td><code>settings</code></td><td><code>{ dateOrder, native, every, gap, repeats, lastPeriod }</code> as used. <code>native</code> is the spacing found in the file.</td></tr>
+    <tr><td><code>indian</code></td><td><code>true</code> when the file groups digits as 1,23,456.</td></tr>
+  </tbody>
+</table></div>
+<p>One series is <code>{ name, every, start, values, anchor, issues }</code>. <code>start</code> is the period number of the first value, <code>anchor</code> the day weekly periods are counted from; pass both to <a href="#api-labelOf"><code>labelOf</code></a> through the series. <code>issues</code> holds <code>gaps</code>, <code>gapExamples</code>, <code>repeats</code>, <code>copies</code>, <code>zeros</code>, <code>partial</code>, <code>looksLow</code>, <code>droppedLast</code>, <code>droppedFirst</code> and <code>incomplete</code>.</p>
+<p>Throws with a plain sentence when a named column does not exist, no dates can be read, or the dates are not daily, weekly or monthly.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-detectSpacing"><code>detectSpacing(days)</code></h3>
+<p>Takes an array of day numbers and returns <code>'daily'</code>, <code>'weekly'</code>, <code>'monthly'</code>, or <code>null</code> when none fits.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-labelOf"><code>labelOf(series, i)</code></h3>
+<p>The label of the period at position <code>i</code> of a series from <code>buildSeries</code>: <code>2025-01</code> for a month, <code>2025-01-06</code> for a day or the first day of a week. Positions past the end give future periods.</p>
+</div>
+
+<h2 id="testing">Testing and forecasting</h2>
+
+<div class="fn">
+<h3 id="api-analyse"><code>analyse(series, options)</code></h3>
+<p>Tests every method on the past, picks one, and forecasts. <code>series</code> needs only <code>{ name, every, values }</code>, so you can pass your own array without loading a file.</p>
+<div class="scroll"><table>
+  <thead><tr><th>Option</th><th>Meaning</th><th>Default</th></tr></thead>
+  <tbody>
+    <tr><td><code>horizon</code></td><td>Periods to forecast. Testing is done at this distance.</td><td>14 daily, 8 weekly, 3 monthly</td></tr>
+    <tr><td><code>season</code></td><td>Periods in one season; 1 for none.</td><td>7 daily, 52 weekly, 12 monthly</td></tr>
+    <tr><td><code>tests</code></td><td>The most test points to use.</td><td>40, or 5 times the horizon</td></tr>
+    <tr><td><code>level</code></td><td>The range wanted: <code>0.8</code> or <code>0.95</code>.</td><td><code>0.8</code></td></tr>
+    <tr><td><code>methods</code></td><td>Array of model ids to try. The three simple methods are always tried.</td><td>all</td></tr>
+    <tr><td><code>keepPoints</code></td><td><code>true</code> to add each method's miss at every test point as <code>points</code>.</td><td><code>false</code></td></tr>
+  </tbody>
+</table></div>
+<p>Returns:</p>
+<div class="scroll"><table>
+  <thead><tr><th>Key</th><th>What it holds</th></tr></thead>
+  <tbody>
+    <tr><td><code>verdict</code></td><td><code>{ kind, headline, detail }</code>. <code>kind</code> is <code>'better'</code> (a model won), <code>'baseline'</code> (a simple method is used) or <code>'tooShort'</code>.</td></tr>
+    <tr><td><code>chosen</code></td><td>The id of the method the forecast was made with.</td></tr>
+    <tr><td><code>reference</code></td><td>The id of the baseline to beat: the best of the three simple methods on the test points.</td></tr>
+    <tr><td><code>forecast</code></td><td>One entry per step: <code>{ step, value, low, high }</code>. <code>low</code> and <code>high</code> are <code>null</code> when no range is shown.</td></tr>
+    <tr><td><code>totals</code></td><td>Running totals: <code>{ steps, value, low, high }</code>.</td></tr>
+    <tr><td><code>range</code></td><td><code>{ level, wanted, have, need, coverage, checked, reason }</code>. <code>level</code> is the range shown or <code>null</code>; <code>have</code> and <code>need</code> are past misses per step; <code>coverage</code> is how often such a range held on <code>checked</code> test points, or <code>null</code> with fewer than 10 checks; <code>reason</code> says why the wanted range is not shown.</td></tr>
+    <tr><td><code>methods</code></td><td>One row per method, described below.</td></tr>
+    <tr><td><code>unusual</code></td><td>Past values worth a look: <code>{ index, value, expected, times }</code>, where <code>times</code> is how many typical gaps away the value was.</td></tr>
+    <tr><td><code>settings</code></td><td>The settings the chosen method picked, such as <code>{ alpha, beta, gamma }</code>.</td></tr>
+    <tr><td><code>notes</code></td><td>Sentences worth showing next to the forecast.</td></tr>
+    <tr><td><code>tests</code></td><td>The number of test points.</td></tr>
+    <tr><td><code>name</code>, <code>every</code>, <code>season</code>, <code>horizon</code></td><td>As used.</td></tr>
+    <tr><td><code>offset</code>, <code>n</code></td><td>Leading missing values are skipped: <code>offset</code> is how many, <code>n</code> the count of values used. The last value is at position <code>offset + n - 1</code>.</td></tr>
+  </tbody>
+</table></div>
+<p>One row of <code>methods</code>:</p>
+<div class="scroll"><table>
+  <thead><tr><th>Key</th><th>What it holds</th></tr></thead>
+  <tbody>
+    <tr><td><code>id</code>, <code>name</code>, <code>kind</code>, <code>about</code></td><td>The method. <code>kind</code> is <code>'baseline'</code> or <code>'model'</code>.</td></tr>
+    <tr><td><code>tests</code></td><td>Test points this method could be run on.</td></tr>
+    <tr><td><code>miss</code></td><td>Average miss in the series' own units.</td></tr>
+    <tr><td><code>mase</code></td><td>Miss divided by the miss of "same period last season" inside each test point's earlier data.</td></tr>
+    <tr><td><code>vsReference</code>, <code>vsSeasonal</code></td><td>This method's miss divided by the reference's, or the seasonal baseline's, on shared test points. Below 1 is better.</td></tr>
+    <tr><td><code>wins</code>, <code>shared</code></td><td>On how many shared test points it was closer than the reference.</td></tr>
+    <tr><td><code>result</code></td><td><code>'reference'</code>, <code>'baseline'</code>, <code>'better'</code>, <code>'notClear'</code>, <code>'worse'</code>, <code>'tooFew'</code> or <code>'notTested'</code>.</td></tr>
+    <tr><td><code>reason</code></td><td>Why it was not tested, when it was not.</td></tr>
+    <tr><td><code>t</code></td><td>For models, the test statistic behind "clearly better".</td></tr>
+  </tbody>
+</table></div>
+</div>
+
+<div class="fn">
+<h3 id="api-METHODS"><code>METHODS</code></h3>
+<p>The array of methods, in the order they are shown. Each is <code>{ id, kind, name, about, why(y, m), fit(y, m) }</code>. <code>why</code> returns a sentence when the method cannot run on the series <code>y</code> with season length <code>m</code>, or <code>null</code>. <code>fit</code> returns <code>{ fitted, forecast(h), settings }</code>.</p>
+<div class="scroll"><table>
+  <thead><tr><th>id</th><th>Name</th><th>Kind</th><th>Needs</th></tr></thead>
+  <tbody>
+    <tr><td><code>last</code></td><td>Last value</td><td>baseline</td><td></td></tr>
+    <tr><td><code>seasonal</code></td><td>Same period last season</td><td>baseline</td><td>one season of history</td></tr>
+    <tr><td><code>average</code></td><td>Average of all history</td><td>baseline</td><td></td></tr>
+    <tr><td><code>ses</code></td><td>Simple smoothing</td><td>model</td><td>4 periods</td></tr>
+    <tr><td><code>trend</code></td><td>Smoothing with trend</td><td>model</td><td>6 periods</td></tr>
+    <tr><td><code>damped</code></td><td>Smoothing with fading trend</td><td>model</td><td>8 periods</td></tr>
+    <tr><td><code>hw_add</code></td><td>Seasonal smoothing (adds)</td><td>model</td><td>two seasons</td></tr>
+    <tr><td><code>hw_mul</code></td><td>Seasonal smoothing (multiplies)</td><td>model</td><td>two seasons, every number above zero</td></tr>
+    <tr><td><code>tsb</code></td><td>Slow seller (TSB)</td><td>model</td><td>no negative numbers, and some zeros</td></tr>
+  </tbody>
+</table></div>
+</div>
+
+<div class="fn">
+<h3 id="api-smooth"><code>smooth(y, p)</code></h3>
+<p>Exponential smoothing with fixed settings: the classic recursions with optional trend, damping and season. <code>p</code> holds <code>alpha</code>, <code>level0</code>, and as needed <code>trend: true</code> with <code>beta</code> and <code>trend0</code>, <code>phi</code> for damping, and <code>seasonal: 'add'</code> or <code>'mul'</code> with <code>gamma</code>, <code>m</code> and <code>season0</code>. Returns <code>{ fitted, forecast(h), level, slope, season, mse }</code>. A missing value lets the states run forward on their own.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-tsb"><code>tsb(y, alphaDemand, alphaChance)</code></h3>
+<p>The Teunter-Syntetos-Babai method for items that often sell nothing, with fixed settings. Returns <code>{ fitted, forecast(h), size, chance, mse }</code>.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-rangeFrom"><code>rangeFrom(errors, level)</code></h3>
+<p>From an array of past misses (actual minus forecast), the low and high miss that mark a range of the given level: <code>{ low, high }</code>, or <code>null</code> when there are too few.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-needFor"><code>needFor(level)</code></h3>
+<p>The fewest past misses that can support a range of this level: 9 for <code>0.8</code>, 39 for <code>0.95</code>.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-clearlyAbove"><code>clearlyAbove(d, overlap)</code></h3>
+<p>Is the average of the array <code>d</code> above zero by more than chance usually gives? <code>overlap</code> is how many neighbouring values share information (the horizon minus one). Returns <code>{ t, clear }</code>; <code>clear</code> is a one-sided test at the 1% level.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-SEASON"><code>SEASON</code></h3>
+<p>Default season lengths: <code>{ daily: 7, weekly: 52, monthly: 12 }</code>.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-HORIZON"><code>HORIZON</code></h3>
+<p>Default steps ahead: <code>{ daily: 14, weekly: 8, monthly: 3 }</code>.</p>
+</div>
+
+<h2 id="export">Export</h2>
+
+<div class="fn">
+<h3 id="api-toCSV"><code>toCSV(pairs)</code></h3>
+<p>Takes an array of <code>[series, result]</code> pairs, with <code>series</code> from <code>buildSeries</code> and <code>result</code> from <code>analyse</code>, and returns the forecast as CSV text. The columns are listed under <a href="file-format.html#output">File formats</a>.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-forecastRows"><code>forecastRows(series, result)</code></h3>
+<p>The same rows as objects, one per future period, keyed by column name.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-safeCell"><code>safeCell(value)</code></h3>
+<p>One CSV cell as text. Numbers are rounded to six decimal places. Text that a spreadsheet could run as a formula gets a leading apostrophe, and cells with commas, quotes or line breaks are quoted.</p>
+</div>
+
+<h2 id="small">Small helpers</h2>
+
+<div class="fn">
+<h3 id="api-parseCSV"><code>parseCSV(input)</code></h3>
+<p>CSV text to <code>{ rows, delimiter, unclosedQuote }</code>. Finds the separator from the first lines, handles quoted cells and drops empty rows.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-toNumber"><code>toNumber(cell, decimal)</code></h3>
+<p>One cell to a number. Returns <code>null</code> for an empty cell and <code>NaN</code> for one that cannot be read. <code>decimal</code> is <code>'.'</code> (default) or <code>','</code>.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-guessDecimal"><code>guessDecimal(cells)</code></h3>
+<p><code>'.'</code> or <code>','</code> for a whole column. A comma followed by anything but three digits must be a decimal comma.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-parseDate"><code>parseDate(cell, order)</code></h3>
+<p>One cell to a day number, or <code>null</code>. <code>order</code> (<code>'dmy'</code>, the default, or <code>'mdy'</code>) matters only for dates such as 03/04/2026.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-dateOrder"><code>dateOrder(cells)</code></h3>
+<p>Which order a column of dates uses: <code>'dmy'</code>, <code>'mdy'</code>, <code>'any'</code> (no dates where it matters), <code>'ambiguous'</code> (both readings fit every date) or <code>'mixed'</code> (some fit only one, some only the other).</p>
+</div>
+
+<div class="fn">
+<h3 id="api-isoDay"><code>isoDay(day)</code></h3>
+<p>A day number as <code>2026-04-03</code>.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-fmt"><code>fmt(value, indian)</code></h3>
+<p>A number written for reading: <code>1,234</code>, <code>12.5</code> or <code>0.042</code>. With <code>indian</code> set to <code>true</code>, digits are grouped as <code>1,23,456</code>.</p>
+</div>
+</main>
+<footer><p class="quiet">MIT licence. All sample data is made up.</p></footer>
+</body>
+</html>

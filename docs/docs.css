@@ -1,0 +1,54 @@
+/* Docs pages. Same colours as the app; system fonts only; one reading column with a short nav on top. */
+:root {
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink2: #5c5c5c; --border: #d9d9d9;
+  --link: #1757ac; --accent: #1b64be; --code: #f0f2f5; --warn: #b4531c; --good: #006c10;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #a6a6a6; --border: #3a3a3a;
+    --link: #84b9f3; --accent: #338ced; --code: #242628; --warn: #f18a59; --good: #53c556;
+  }
+}
+* { box-sizing: border-box; }
+html { color-scheme: light dark; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.top { border-bottom: 1px solid var(--border); background: var(--surface); }
+.top div, main, footer { max-width: 54rem; margin: 0 auto; padding: 0 1rem; }
+.top div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 1.25rem; padding-top: 0.8rem; padding-bottom: 0.8rem; }
+.top strong { font-size: 1.1rem; letter-spacing: -0.01em; margin-right: 0.5rem; }
+.top a { text-decoration: none; }
+.top a[aria-current] { color: var(--ink); font-weight: 600; border-bottom: 2px solid var(--accent); }
+main { padding-top: 1.5rem; padding-bottom: 2rem; }
+h1 { font-size: 1.75rem; line-height: 1.2; letter-spacing: -0.015em; margin: 0 0 0.5rem; text-wrap: balance; }
+h2 { font-size: 1.25rem; margin: 2.2rem 0 0.5rem; padding-top: 0.6rem; border-top: 1px solid var(--border); text-wrap: balance; }
+h3 { font-size: 1.02rem; margin: 1.6rem 0 0.3rem; }
+p, ul, ol { max-width: 42rem; }
+p { margin: 0.5rem 0; }
+li { margin: 0.25rem 0; }
+.lead { font-size: 1.12rem; }
+.quiet { color: var(--ink2); font-size: 0.92rem; }
+code, pre { font: 0.88rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+code { background: var(--code); padding: 0.08rem 0.3rem; border-radius: 4px; }
+pre { background: var(--code); border: 1px solid var(--border); border-radius: 8px; padding: 0.8rem 1rem; overflow-x: auto; margin: 0.75rem 0; }
+pre code { background: none; padding: 0; }
+.scroll { overflow-x: auto; margin: 0.75rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
+th, td { text-align: left; vertical-align: top; padding: 0.45rem 0.7rem 0.45rem 0; border-bottom: 1px solid var(--border); }
+th { font-weight: 600; white-space: nowrap; }
+td:first-child { white-space: nowrap; }
+.say { border-left: 5px solid var(--accent); background: var(--surface); padding: 0.6rem 1rem; margin: 0.6rem 0; max-width: 42rem; font-size: 1.05rem; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.75rem; margin: 1rem 0; padding: 0; list-style: none; max-width: none; }
+.cards li { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem 0.9rem; margin: 0; }
+.cards b { display: block; margin-bottom: 0.15rem; }
+.flow { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1rem 0; padding: 0; list-style: none; max-width: none; counter-reset: step; }
+.flow li { flex: 1 1 9rem; background: var(--surface); border: 1px solid var(--border); border-top: 4px solid var(--accent); border-radius: 6px; padding: 0.6rem 0.75rem; margin: 0; font-size: 0.92rem; counter-increment: step; }
+.flow b { display: block; }
+.flow b::before { content: counter(step) ". "; color: var(--ink2); }
+.fn { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 0.2rem 1rem 0.8rem; margin: 1rem 0; }
+.fn h3 { margin-top: 0.8rem; }
+.fn h3 code { font-size: 0.95rem; }
+.button { display: inline-block; background: var(--accent); color: #fff; padding: 0.5rem 0.95rem; border-radius: 6px; text-decoration: none; margin: 0.5rem 0.5rem 0.25rem 0; }
+@media (prefers-color-scheme: dark) { .button { color: #0b0b0b; } }
+footer { border-top: 1px solid var(--border); padding-top: 1rem; padding-bottom: 2rem; }

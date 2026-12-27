@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="What beatnaive does, who it is for and how its parts fit together.">
+<title>beatnaive docs</title>
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<nav class="top" aria-label="Docs"><div>
+  <strong>beatnaive</strong>
+  <a href="index.html" aria-current="page">Overview</a>
+  <a href="file-format.html">File formats</a>
+  <a href="cli.html">Command line</a>
+  <a href="api.html">Engine API</a>
+  <a href="../">Open the tool</a>
+</div></nav>
+<main>
+<h1>Is your forecast better than repeating the past?</h1>
+<p class="lead">beatnaive forecasts sales, or any other numbers, from a CSV file. Before it shows a forecast it tests every method on your own history and tells you plainly whether any of them beats what you could do with no tool at all.</p>
+<p>It runs in the browser. The file is read on your device and is never uploaded.</p>
+<p><a class="button" href="../">Open the tool</a> <a href="https://github.com/ragnar-lothbrok/beatnaive">Source on GitHub</a></p>
+
+<h2 id="who">Who it is for</h2>
+<ul>
+  <li><b>Shop owners and small businesses</b> who keep sales in a spreadsheet and want to know how much to order for the next few weeks.</li>
+  <li><b>Anyone handed a forecast</b> who wants to check whether it is worth more than "same as last year".</li>
+  <li><b>Developers</b> who want a small forecasting and backtesting engine with no dependencies, usable from Node or the browser.</li>
+</ul>
+
+<h2 id="answers">The three answers it can give</h2>
+<p>The sentence at the top of every result is one of these.</p>
+<p class="say">"Seasonal smoothing (multiplies)" beats repeating last year.</p>
+<p>A model was clearly closer than the best simple method, on enough test points, by more than chance usually gives.</p>
+<p class="say">Nothing here beats repeating last year. Use that.</p>
+<p>No model was clearly better, so the simple method is the forecast. The same sentence exists for "repeating the last value" and "the plain average".</p>
+<p class="say">Not enough history to tell.</p>
+<p>Fewer than 6 test points fit in the history. A forecast is still shown, marked as untested and with no range.</p>
+
+<h2 id="features">Main features</h2>
+<ul class="cards">
+  <li><b>Reads real spreadsheets</b>Commas, semicolons or tabs; Indian (1,23,456) and western grouping; currency signs; decimal commas; many date layouts.</li>
+  <li><b>Asks, never guesses</b>When 03/04/2026 could be read two ways, or when some periods have no number, it asks you what is meant.</li>
+  <li><b>Three simple methods to beat</b>Last value, same period last season, and the average of all history.</li>
+  <li><b>Six models</b>Simple, trend and fading-trend smoothing, two kinds of seasonal smoothing, and one method for slow sellers.</li>
+  <li><b>Honest testing</b>Each method forecasts from many points in the past, seeing only the numbers before that point.</li>
+  <li><b>Ranges from real misses</b>The range comes from how far the method missed in testing, and the tool reports how often such ranges held.</li>
+  <li><b>Unusual points</b>Past numbers far from what was expected are listed as worth a look. Nothing is removed or corrected.</li>
+  <li><b>How much you may need</b>A range for the total over the coming periods, less the stock you already have.</li>
+  <li><b>CSV download</b>The forecast with its method, settings and test results, safe to open in a spreadsheet.</li>
+  <li><b>Several products at once</b>One row per date and product is understood; each product gets its own verdict.</li>
+  <li><b>Private</b>No upload, no cookies, no saved data. A content security policy blocks requests to any other site.</li>
+  <li><b>Also a command line tool and a library</b>The same engine runs in Node with nothing to install.</li>
+</ul>
+
+<h2 id="parts">How the parts fit</h2>
+<ol class="flow">
+  <li><b>Read</b>CSV text becomes a table of headers and rows.</li>
+  <li><b>Build series</b>Dates and numbers become evenly spaced series. Open questions are returned, not decided.</li>
+  <li><b>Test</b>Every method forecasts from past points, using settings chosen only from earlier numbers.</li>
+  <li><b>Decide</b>A model is used only when it clearly beats the best simple method.</li>
+  <li><b>Forecast</b>The chosen method runs on all the data. Ranges come from its own past misses.</li>
+  <li><b>Show</b>A chart and tables on the page, text or JSON on the command line, or a CSV file.</li>
+</ol>
+<p>Steps 1 to 5 are the engine: plain JavaScript in <code>src/</code> with no dependencies. The page runs the engine in a Web Worker so that a large file does not freeze the tab. The command line tool calls the same functions directly.</p>
+<div class="scroll"><table>
+  <thead><tr><th>Part</th><th>Files</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td>Reading</td><td><code>src/csv.js</code>, <code>src/dates.js</code>, <code>src/load.js</code></td><td>CSV text, numbers, dates, spacing, gaps and questions</td></tr>
+    <tr><td>Methods</td><td><code>src/methods.js</code></td><td>The three simple methods and six models</td></tr>
+    <tr><td>Testing</td><td><code>src/backtest.js</code></td><td>Test points, the verdict, ranges and unusual points</td></tr>
+    <tr><td>Export</td><td><code>src/export.js</code></td><td>The CSV download</td></tr>
+    <tr><td>Page</td><td><code>index.html</code>, <code>src/app.js</code>, <code>src/chart.js</code>, <code>src/worker.js</code></td><td>The browser tool</td></tr>
+    <tr><td>Command line</td><td><code>bin/beatnaive.js</code></td><td>The same engine from a terminal</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="measured">How well it works</h2>
+<p>Measured on 5,600 made-up series where the right answer is known:</p>
+<ul>
+  <li>On series with nothing to find, a model was wrongly called better 84 times in 3,200 (2.6%). On slow sellers alone it was 61 in 800 (7.6%), so treat a win on a slow seller with care.</li>
+  <li>On series with a fixed seasonal pattern, a model was called better 1,320 times in 1,600 (83%).</li>
+  <li>An 80% range held 79% of the time for single future values and 74% for totals over several periods.</li>
+</ul>
+<p>The full table and the weak spots are in the <a href="https://github.com/ragnar-lothbrok/beatnaive#measured-results">README</a>.</p>
+
+<h2 id="limits">What it does not do</h2>
+<ul>
+  <li>Daily, weekly and monthly data only.</li>
+  <li>One seasonal pattern at a time, and no moving festivals.</li>
+  <li>No outside information: no prices, promotions, weather or holidays.</li>
+  <li>A forecast is an estimate from past numbers. It is not financial or business advice.</li>
+</ul>
+
+<h2 id="more">Read more</h2>
+<ul>
+  <li><a href="file-format.html">File formats</a>: what the CSV you load should look like, and every column of the CSV you download.</li>
+  <li><a href="cli.html">Command line</a>: every option, the exit codes and the JSON output.</li>
+  <li><a href="api.html">Engine API</a>: every function the engine exports, with the shape of what it returns.</li>
+</ul>
+</main>
+<footer><p class="quiet">MIT licence. All sample data is made up.</p></footer>
+</body>
+</html>

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="The CSV layout beatnaive reads, and every column of the forecast CSV it writes.">
+<title>beatnaive file formats</title>
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<nav class="top" aria-label="Docs"><div>
+  <strong>beatnaive</strong>
+  <a href="index.html">Overview</a>
+  <a href="file-format.html" aria-current="page">File formats</a>
+  <a href="cli.html">Command line</a>
+  <a href="api.html">Engine API</a>
+  <a href="../">Open the tool</a>
+</div></nav>
+<main>
+<h1>File formats</h1>
+<p class="lead">What the file you load should look like, and what is in the file you download.</p>
+
+<h2 id="input">The file you load</h2>
+<p>A CSV file with one row per day, week or month. Two layouts are understood.</p>
+
+<h3>One row per date</h3>
+<p>A date column and one or more number columns. Each number column becomes its own series.</p>
+<pre><code>Month,Sales (Rs)
+Jan 2019,"1,57,810"
+Feb 2019,"1,52,845"
+Mar 2019,"1,65,129"</code></pre>
+
+<h3>One row per date and product</h3>
+<p>A date column, a column that names the product, and a number column. Each product becomes its own series.</p>
+<pre><code>Date,Product,Units
+01/01/2024,Tea 250g,41
+01/01/2024,Bath soap,23
+02/01/2024,Tea 250g,26</code></pre>
+
+<h3>What is read</h3>
+<div class="scroll"><table>
+  <thead><tr><th>Part</th><th>Accepted</th></tr></thead>
+  <tbody>
+    <tr><td>Separator</td><td>Comma, semicolon, tab or <code>|</code>, found from the first lines. Quoted cells may hold the separator and line breaks.</td></tr>
+    <tr><td>Header row</td><td>Expected. If the first row already looks like data, the columns are named Column 1, Column 2 and so on.</td></tr>
+    <tr><td>Dates</td><td><code>2026-04-03</code>, <code>20260403</code>, <code>03/04/2026</code>, <code>03-04-26</code>, <code>3 Apr 2026</code>, <code>April 3, 2026</code>, <code>Apr 2026</code>, <code>2026-04</code>, <code>04/2026</code>, <code>2026-W14</code>. A time of day or a weekday name around the date is ignored.</td></tr>
+    <tr><td>Date order</td><td>If every date such as <code>03/04/2026</code> could be read day first or month first, you are asked. If one date in the column settles it (<code>25/04/2026</code>), the whole column follows it.</td></tr>
+    <tr><td>Numbers</td><td><code>1234.5</code>, <code>1,234.5</code>, <code>1,23,456</code>, <code>1.234,5</code> (decimal comma, decided per column), a leading or trailing currency sign (Rs, INR and the rupee, dollar, euro and pound signs), <code>(120)</code> for minus 120.</td></tr>
+    <tr><td>Empty cells</td><td>A blank cell, <code>-</code>, <code>NA</code>, <code>N/A</code>, <code>NaN</code>, <code>null</code>, <code>none</code> or <code>nil</code>.</td></tr>
+    <tr><td>Spacing</td><td>Daily, weekly or monthly, found from the dates. Daily files can be added up into weeks (Monday to Sunday) or months. Weekly files cannot be turned into months.</td></tr>
+  </tbody>
+</table></div>
+
+<h3>What you are told about, and what you decide</h3>
+<ul>
+  <li><b>Periods with no number.</b> You choose whether an empty period means zero or not known. Gaps are never filled quietly.</li>
+  <li><b>A date that appears twice.</b> The numbers are added up unless you choose the average or the last one. The count is shown.</li>
+  <li><b>A last period that is not over yet.</b> It looks like a drop, so it is left out when it is clearly part-finished. You can keep it.</li>
+  <li><b>Cells that cannot be read</b> as a date or a number are counted, shown with the first example, and treated as empty.</li>
+</ul>
+<p>The page forecasts at most the 60 largest series in one file. The command line tool has no such limit.</p>
+
+<h2 id="output">The file you download</h2>
+<p>A CSV with one row per series and future period. Lines end with CR LF. Numbers are plain, with a full stop as the decimal mark and at most six decimal places.</p>
+<pre><code>series,period,forecast,low,high,range,total_so_far,total_low,total_high,method,settings,season_length,test_points,average_miss,mase,verdict
+Sales (Rs),2025-01,297207.158921,276523.942911,324428.937083,80%,297207.158921,276523.942911,324428.937083,Seasonal smoothing (multiplies),alpha=0.048; beta=0.001; gamma=0.001,12,40,17021.477336,0.636743,"""Seasonal smoothing (multiplies)"" beats repeating last year."</code></pre>
+<div class="scroll"><table>
+  <thead><tr><th>Column</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><code>series</code></td><td>The number column or product the row belongs to.</td></tr>
+    <tr><td><code>period</code></td><td>The future period: a day or the first day of a week as <code>2025-01-06</code>, or a month as <code>2025-01</code>.</td></tr>
+    <tr><td><code>forecast</code></td><td>The forecast for that period.</td></tr>
+    <tr><td><code>low</code>, <code>high</code></td><td>The range for that period. Empty when no range is shown.</td></tr>
+    <tr><td><code>range</code></td><td><code>80%</code>, <code>95%</code> or <code>not shown</code>.</td></tr>
+    <tr><td><code>total_so_far</code></td><td>The forecast added up from the first future period to this one.</td></tr>
+    <tr><td><code>total_low</code>, <code>total_high</code></td><td>The range for that total.</td></tr>
+    <tr><td><code>method</code></td><td>The method the forecast was made with.</td></tr>
+    <tr><td><code>settings</code></td><td>The settings the method chose, such as <code>alpha=0.048; beta=0.001</code>, or <code>none</code>.</td></tr>
+    <tr><td><code>season_length</code></td><td>Periods in one season: 7, 52, 12 or what you set.</td></tr>
+    <tr><td><code>test_points</code></td><td>How many times the method was tested on the past.</td></tr>
+    <tr><td><code>average_miss</code></td><td>How far the method was off on average in testing, in your own units.</td></tr>
+    <tr><td><code>mase</code></td><td>The miss divided by the miss of "same period last season" on the earlier data. Below 1 is better than that.</td></tr>
+    <tr><td><code>verdict</code></td><td>The headline sentence for the series.</td></tr>
+  </tbody>
+</table></div>
+
+<h3>Formula protection</h3>
+<p>A spreadsheet runs any cell that starts with <code>=</code>, <code>+</code>, <code>-</code> or <code>@</code> as a formula. A product name such as <code>=HYPERLINK(...)</code> in your file would otherwise come back as a live formula in the download. Every text cell that starts with one of those characters, or with a tab or carriage return, gets a leading apostrophe, which spreadsheets show as plain text.</p>
+</main>
+<footer><p class="quiet">MIT licence. All sample data is made up.</p></footer>
+</body>
+</html>

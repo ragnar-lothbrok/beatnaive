@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Every option of the beatnaive command line tool, its exit codes and its JSON output.">
+<title>beatnaive command line</title>
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<nav class="top" aria-label="Docs"><div>
+  <strong>beatnaive</strong>
+  <a href="index.html">Overview</a>
+  <a href="file-format.html">File formats</a>
+  <a href="cli.html" aria-current="page">Command line</a>
+  <a href="api.html">Engine API</a>
+  <a href="../">Open the tool</a>
+</div></nav>
+<main>
+<h1>Command line</h1>
+<p class="lead">The same engine as the page, from a terminal. You need Node.js 20 or later. There is nothing to install.</p>
+<pre><code>git clone https://github.com/ragnar-lothbrok/beatnaive.git
+cd beatnaive
+node bin/beatnaive.js samples/shop-monthly-sales.csv</code></pre>
+<p>The general form is <code>node bin/beatnaive.js &lt;file.csv&gt; [options]</code>, one file at a time.</p>
+
+<h2 id="options">Options</h2>
+<div class="scroll"><table>
+  <thead><tr><th>Option</th><th>What it does</th><th>Default</th></tr></thead>
+  <tbody>
+    <tr><td><code>--steps N</code></td><td>How many periods ahead to forecast, 1 to 366. Testing is done at this distance.</td><td>14 days, 8 weeks or 3 months</td></tr>
+    <tr><td><code>--date COLUMN</code></td><td>The column that holds the dates.</td><td>guessed</td></tr>
+    <tr><td><code>--value COLUMN</code></td><td>A number column to forecast. Repeat it for more than one.</td><td>every number column</td></tr>
+    <tr><td><code>--product COLUMN</code></td><td>The column that names the product, for files with one row per date and product.</td><td>guessed</td></tr>
+    <tr><td><code>--date-order dmy|mdy</code></td><td>How to read a date such as 03/04/2026. Needed only when the file does not settle it.</td><td>asked</td></tr>
+    <tr><td><code>--gap zero|missing</code></td><td>What a period with no number means. Needed when the file has gaps.</td><td>asked</td></tr>
+    <tr><td><code>--every daily|weekly|monthly</code></td><td>Add days up into weeks or months.</td><td>as in the file</td></tr>
+    <tr><td><code>--repeats sum|mean|last</code></td><td>What to do when a date appears twice.</td><td>sum</td></tr>
+    <tr><td><code>--last-period auto|keep|drop</code></td><td>Whether to leave out a last period that is not over yet.</td><td>auto</td></tr>
+    <tr><td><code>--season N</code></td><td>Periods in one season. Use 1 for no season.</td><td>7, 52 or 12</td></tr>
+    <tr><td><code>--range 80|95</code></td><td>Which range to show. A 95% range needs 39 test points.</td><td>80</td></tr>
+    <tr><td><code>--tests N</code></td><td>The most test points to use.</td><td>40, or 5 times the steps ahead</td></tr>
+    <tr><td><code>--csv FILE</code></td><td>Also write the forecast as CSV. The columns are listed under <a href="file-format.html#output">File formats</a>.</td><td></td></tr>
+    <tr><td><code>--json</code></td><td>Print everything as JSON in place of the text report.</td><td></td></tr>
+    <tr><td><code>--help</code></td><td>Print the list of options.</td><td></td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="questions">When it asks a question</h2>
+<p>The tool does not guess what an empty day means or which way round a date is. It prints the question, tells you which option answers it, and stops with exit code 2.</p>
+<pre><code>$ node bin/beatnaive.js samples/daily-units-by-product.csv
+193 days have no number (for example 2024-02-29, 2024-03-01, 2024-05-13 in "Tea 250g"). Does an empty day mean zero, or that the number is missing?
+  Answer with --gap zero or --gap missing.
+
+$ node bin/beatnaive.js samples/daily-units-by-product.csv --gap zero --steps 7</code></pre>
+
+<h2 id="exit">Exit codes</h2>
+<div class="scroll"><table>
+  <thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td>0</td><td>A report was printed.</td></tr>
+    <tr><td>2</td><td>Nothing was forecast: a question needs an answer, the file could not be read, or an option has a value that cannot be used. The reason is on standard error.</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="report">The text report</h2>
+<p>For each series: the headline and its reason, a table of every method with its average miss, MASE and how it did against the baseline to beat, the forecast with its range, the total over all steps, how often such ranges held in testing, unusual points, and notes. The <a href="https://github.com/ragnar-lothbrok/beatnaive#a-worked-example">README</a> walks through a full report.</p>
+
+<h2 id="json">The JSON output</h2>
+<p>With <code>--json</code> the tool prints one object:</p>
+<div class="scroll"><table>
+  <thead><tr><th>Key</th><th>What it holds</th></tr></thead>
+  <tbody>
+    <tr><td><code>notes</code></td><td>Things noticed while reading the file, as sentences.</td></tr>
+    <tr><td><code>settings</code></td><td>How the file was read: <code>dateOrder</code>, <code>native</code> (the spacing found), <code>every</code> (the spacing used), <code>gap</code>, <code>repeats</code>, <code>lastPeriod</code>.</td></tr>
+    <tr><td><code>series</code></td><td>One entry per series: the result of <a href="api.html#api-analyse"><code>analyse</code></a>, plus <code>periods</code>, the label of each forecast period.</td></tr>
+  </tbody>
+</table></div>
+<pre><code>$ node bin/beatnaive.js samples/daily-units-by-product.csv --gap zero --steps 7 --json
+{
+ "notes": [],
+ "settings": { "dateOrder": "dmy", "native": "daily", "every": "daily", "gap": "zero", "repeats": "sum", "lastPeriod": "auto" },
+ "series": [
+  {
+   "name": "Tea 250g",
+   "every": "daily",
+   "verdict": { "kind": "...", "headline": "...", "detail": "..." },
+   "forecast": [ { "step": 1, "value": ..., "low": ..., "high": ... }, ... ],
+   "periods": [ "2024-08-28", ... ],
+   ...
+  },
+  ...
+ ]
+}</code></pre>
+<p class="quiet">Shortened here. Every field of a series entry is described on the <a href="api.html#api-analyse">Engine API</a> page.</p>
+</main>
+<footer><p class="quiet">MIT licence. All sample data is made up.</p></footer>
+</body>
+</html>
