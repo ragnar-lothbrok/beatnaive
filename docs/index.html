@@ -13,6 +13,7 @@
 <nav class="top" aria-label="Docs"><div>
   <strong>beatnaive</strong>
   <a href="index.html" aria-current="page">Overview</a>
+  <a href="index.html#run">Run it locally</a>
   <a href="file-format.html">File formats</a>
   <a href="cli.html">Command line</a>
   <a href="api.html">Engine API</a>
@@ -56,6 +57,32 @@
   <li><b>Also a command line tool and a library</b>The same engine runs in Node with nothing to install.</li>
 </ul>
 
+<h2 id="run">Run it locally</h2>
+<p>You need:</p>
+<ul>
+  <li><a href="https://nodejs.org">Node.js</a> 20 or later</li>
+  <li>git</li>
+  <li>a current browser for the page (it was tested in Chrome)</li>
+</ul>
+<p>There are no dependencies, so there is no <code>npm install</code> and no build step. There is no sign-in and no database.</p>
+<ol>
+  <li>Get the code.
+<pre><code>git clone https://github.com/ragnar-lothbrok/beatnaive.git
+cd beatnaive</code></pre></li>
+  <li>Try the command line tool on a sample.
+<pre><code>node bin/beatnaive.js samples/shop-monthly-sales.csv</code></pre>
+  You should see a report that starts with <code>Sales (Rs): 72 monthly numbers, 2019-01 to 2024-12</code> and the line <code>"Seasonal smoothing (multiplies)" beats repeating last year.</code></li>
+  <li>Start the page.
+<pre><code>npm run serve</code></pre>
+  It prints <code>beatnaive is at http://127.0.0.1:8123/  (Ctrl+C to stop)</code>. Open <code>http://127.0.0.1:8123/</code> in the browser and press "Shop sales by month". The same headline appears above a chart. The docs pages are at <code>http://127.0.0.1:8123/docs/</code>.
+  <p>If port 8123 is taken, pick another:</p>
+<pre><code>npm run serve -- 8377</code></pre></li>
+  <li>Run the tests.
+<pre><code>npm test</code></pre>
+  It takes about a second and ends with <code>fail 0</code>.</li>
+  <li>Stop it. Press Ctrl+C in the terminal where the page is being served. Nothing else keeps running, and nothing was saved on your computer.</li>
+</ol>
+
 <h2 id="parts">How the parts fit</h2>
 <ol class="flow">
   <li><b>Read</b>CSV text becomes a table of headers and rows.</li>
@@ -97,6 +124,7 @@
 
 <h2 id="more">Read more</h2>
 <ul>
+  <li><a href="#run">Run it locally</a>: from a fresh clone to the page running on your own computer.</li>
   <li><a href="file-format.html">File formats</a>: what the CSV you load should look like, and every column of the CSV you download.</li>
   <li><a href="cli.html">Command line</a>: every option, the exit codes and the JSON output.</li>
   <li><a href="api.html">Engine API</a>: every function the engine exports, with the shape of what it returns.</li>

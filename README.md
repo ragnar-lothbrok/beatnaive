@@ -22,11 +22,12 @@ A forecast is an estimate made from past numbers. It is not financial or busines
 
 - [What it does](#what-it-does)
 - [Quick start for a shop owner](#quick-start-for-a-shop-owner)
+- [Run it locally](#run-it-locally)
 - [A worked example](#a-worked-example)
 - [The methods](#the-methods)
 - [How the verdict is decided](#how-the-verdict-is-decided)
 - [Every option](#every-option)
-- [Run it on your own computer](#run-it-on-your-own-computer)
+- [Use the engine in your own code](#use-the-engine-in-your-own-code)
 - [Project layout](#project-layout)
 - [Measured results](#measured-results)
 - [Checked against other software](#checked-against-other-software)
@@ -63,6 +64,55 @@ Everything here is real and runs on your device. There are no stand-ins, no demo
 6. Press "Download the forecast (CSV)" to keep the numbers.
 
 Numbers written the Indian way (1,23,456) and with a rupee sign are read as they are.
+
+## Run it locally
+
+You need:
+
+- [Node.js](https://nodejs.org) 20 or later
+- git
+- a current browser for the page (it was tested in Chrome)
+
+There are no dependencies, so there is no `npm install` and no build step. There is no sign-in and no database.
+
+1. Get the code.
+
+   ```
+   git clone https://github.com/ragnar-lothbrok/beatnaive.git
+   cd beatnaive
+   ```
+
+2. Try the command line tool on a sample.
+
+   ```
+   node bin/beatnaive.js samples/shop-monthly-sales.csv
+   ```
+
+   You should see a report that starts with `Sales (Rs): 72 monthly numbers, 2019-01 to 2024-12` and the line `"Seasonal smoothing (multiplies)" beats repeating last year.`
+
+3. Start the page.
+
+   ```
+   npm run serve
+   ```
+
+   It prints `beatnaive is at http://127.0.0.1:8123/  (Ctrl+C to stop)`. Open http://127.0.0.1:8123/ in the browser and press "Shop sales by month". The same headline appears above a chart. The docs pages are at http://127.0.0.1:8123/docs/.
+
+   If port 8123 is taken, pick another:
+
+   ```
+   npm run serve -- 8377
+   ```
+
+4. Run the tests.
+
+   ```
+   npm test
+   ```
+
+   It takes about a second and ends with `fail 0`.
+
+5. Stop it. Press Ctrl+C in the terminal where the page is being served. Nothing else keeps running, and nothing was saved on your computer.
 
 ## A worked example
 
@@ -165,19 +215,9 @@ On the page these are under "Columns and options". On the command line run `node
 
 The CSV has one row per series and period: the forecast, the range, the running total and its range, the method and its settings, the season length, the number of test points, the average miss, MASE and the verdict. Text cells that a spreadsheet could run as a formula (starting with `=`, `+`, `-` or `@`) get a leading apostrophe.
 
-## Run it on your own computer
+## Use the engine in your own code
 
-You need [Node.js](https://nodejs.org) 20 or later and git. There are no dependencies, so there is no `npm install` and no build step. To use the page you need a current browser; it was tested in Chrome.
-
-```
-git clone https://github.com/ragnar-lothbrok/beatnaive.git
-cd beatnaive
-npm test                                              # the tests, about a second
-node bin/beatnaive.js samples/shop-monthly-sales.csv  # the command line tool
-npm run serve                                         # the page, at http://127.0.0.1:8123/
-```
-
-To use the engine in your own code:
+After the steps in [Run it locally](#run-it-locally):
 
 ```js
 import { readTable, buildSeries, analyse } from './src/index.js';
@@ -247,7 +287,7 @@ The smoothing code is compared with `statsmodels` 0.15.0 and the slow-seller cod
 
 ## The tests
 
-`npm test` runs 46 tests with Node's own test runner, in about a second. They cover:
+`npm test` runs 47 tests with Node's own test runner, in about a second. They cover:
 
 - the reference values above;
 - no look-ahead: every method is only ever handed values from before its test point, and changing later values changes no earlier result;

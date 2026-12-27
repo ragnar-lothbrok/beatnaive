@@ -60,3 +60,22 @@ test('docs: every page is plain HTML that loads nothing from another site, and i
     }
   }
 });
+
+test('docs: "Run it locally" gives the same commands, in the same order, in the README and on the docs page', () => {
+  const readme = readFileSync(join(root, 'README.md'), 'utf8').split('\n## Run it locally\n')[1].split('\n## ')[0];
+  const fromReadme = [...readme.matchAll(/```\n([\s\S]*?)```/g)].flatMap(k => k[1].split('\n').map(line => line.trim()).filter(Boolean));
+  const section = page('index.html').split('id="run"')[1].split('<h2')[0];
+  const fromDocs = [...section.matchAll(/<pre><code>([\s\S]*?)<\/code><\/pre>/g)].flatMap(k => k[1].split('\n').map(line => line.trim()).filter(Boolean));
+  assert.ok(fromReadme.length >= 5);
+  assert.deepEqual(fromDocs, fromReadme);
+  const scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
+  for (const line of fromReadme) {
+    const run = /^npm (?:run )?([a-z]+)/.exec(line);
+    if (run) assert.ok(scripts[run[1]], `${line}: there is no such script`);
+    const file = /^node (\S+) (\S+)/.exec(line);
+    if (file) for (const f of [file[1], file[2]]) assert.ok(readFileSync(join(root, f)).length, `${line}: ${f} is missing`);
+  }
+  const port = /at (http:\/\/127\.0\.0\.1:\d+\/)/.exec(section)[1];
+  assert.ok(readFileSync(join(root, 'bin/serve.js'), 'utf8').includes(port.match(/:(\d+)/)[1]), 'the default port in the guide is not the one the server uses');
+  assert.ok(readme.includes(port));
+});
