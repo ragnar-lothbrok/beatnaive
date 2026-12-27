@@ -6,6 +6,12 @@ import { parseDate, dateOrder, isoDay, fromDay, dayNumber, weekday } from './dat
 
 export function readTable(text) {
   const { rows, unclosedQuote } = parseCSV(text);
+  return { ...tableFromRows(rows), unclosedQuote };
+}
+
+/** A table from rows of cell text, however they were read (a CSV file, pasted cells, a workbook sheet). */
+export function tableFromRows(input) {
+  const rows = input.map(r => r.map(c => String(c ?? '').trim())).filter(r => r.some(c => c !== ''));
   if (!rows.length) throw new Error('The file is empty.');
   const width = Math.max(...rows.map(r => r.length));
   const looksLikeData = rows[0].some(c => parseDate(c) !== null) && rows[0].some(c => typeof toNumber(c) === 'number' && !Number.isNaN(toNumber(c)));
@@ -18,7 +24,7 @@ export function readTable(text) {
     return name;
   });
   if (!rows.length) throw new Error('The file has a header row but no data under it.');
-  return { headers, rows, unclosedQuote };
+  return { headers, rows, unclosedQuote: false };
 }
 
 const column = (table, i) => table.rows.map(r => r[i] ?? '');
@@ -79,7 +85,8 @@ export function calendar(every, anchor = 0) {
 /**
  * Build series.
  * options: date, values[], product, dateOrder 'dmy'|'mdy', every 'auto'|'daily'|'weekly'|'monthly',
- *   gap 'zero'|'missing', repeats 'sum'|'mean'|'last', lastPeriod 'auto'|'keep'|'drop', today (day number)
+ *   gap 'zero'|'missing', repeats 'sum'|'mean'|'last', lastPeriod 'auto'|'keep'|'drop', today (day number),
+ *   leaveOut: periods to treat as not known, each a date such as '2023-04' or { period, series }
  * Returns { series, questions, notes }. When `questions` is not empty, `series` is empty.
  */
 export function buildSeries(table, options = {}) {
@@ -195,6 +202,13 @@ export function buildSeries(table, options = {}) {
       text: `${count(gapTotal, unit)} ${gapTotal === 1 ? 'has' : 'have'} no number (for example ${s.issues.gapExamples.join(', ')}${series.length > 1 ? ` in "${s.name}"` : ''}). Does an empty ${unit} mean zero, or that the number is missing?` });
   }
 
+  // Periods the user asked to leave out: one-off events that should not shape the forecast.
+  const leave = (opt.leaveOut ?? []).map(x => (typeof x === 'string' ? { period: x } : x)).map(x => {
+    const day = parseDate(x.period, order);
+    if (day === null) throw new Error(`"${x.period}" is not a date this tool can read, so it cannot be left out.`);
+    return { ...x, day, used: false };
+  });
+
   const today = opt.today ?? null;
   const out = series.map(s => {
     let values = s.values.map(v => (v === null && opt.gap === 'zero' ? 0 : v));
@@ -227,13 +241,26 @@ export function buildSeries(table, options = {}) {
     const drop = values.length > 1 && (opt.lastPeriod === 'drop' || (opt.lastPeriod === 'auto' && partial !== null));
     const issues = { ...s.issues, partial, looksLow, droppedLast: drop ? { label: coarse.label(lastIndex), value: values.at(-1) } : null, droppedFirst, incomplete };
     if (drop) values = values.slice(0, -1);
+    issues.leftOut = [];
+    for (const x of leave) {
+      if (x.series !== undefined && x.series !== null && x.series !== s.name) continue;
+      const i = coarse.index(x.day) - start;
+      if (i < 0 || i >= values.length) continue;
+      x.used = true;
+      if (values[i] === null || issues.leftOut.some(l => l.index === i)) continue;
+      issues.leftOut.push({ index: i, label: coarse.label(start + i), value: values[i] });
+      values = values.map((v, k) => (k === i ? null : v));
+    }
     return { name: s.name, every, start, values, anchor, issues };
   });
+  for (const x of leave) if (!x.used) notes.push(`"${x.period}" is outside the dates in the file, so nothing was left out for it.`);
+  const leftOut = out.reduce((n, s) => n + s.issues.leftOut.length, 0);
+  if (leftOut) notes.push(`${count(leftOut, 'number')} left out at your request and treated as not known.`);
   return {
     series: questions.length ? [] : out.filter(s => s.values.some(v => v !== null)),
     preview: out, questions, notes,
     columns: { date: dateName, values: valueNames, product: productName },
-    settings: { dateOrder: order, native, every, gap: opt.gap ?? null, repeats: opt.repeats, lastPeriod: opt.lastPeriod },
+    settings: { dateOrder: order, native, every, gap: opt.gap ?? null, repeats: opt.repeats, lastPeriod: opt.lastPeriod, leaveOut: leave.map(x => x.period) },
     indian,
   };
 }

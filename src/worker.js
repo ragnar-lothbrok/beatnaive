@@ -1,17 +1,18 @@
 // Runs the reading and the testing off the page's main thread, so the page stays responsive.
 
-import { readTable, guessColumns, buildSeries, analyse, labelOf } from './index.js';
+import { readTable, tableFromRows, readWorkbook, guessColumns, buildSeries, analyse, labelOf } from './index.js';
 
 const MOST = 60; // series forecast in one go
 
-self.onmessage = ({ data }) => {
-  const { id, text, load, run } = data;
+self.onmessage = async ({ data }) => {
+  const { id, text, bytes, load, run } = data;
   try {
-    const table = readTable(text);
+    const book = bytes ? await readWorkbook(bytes, { sheet: load.sheet }) : null;
+    const table = book ? tableFromRows(book.rows) : readTable(text);
     const guess = guessColumns(table);
     const loaded = buildSeries(table, load);
     const base = { id, headers: table.headers, guess, columns: loaded.columns, questions: loaded.questions, notes: loaded.notes,
-      settings: loaded.settings, indian: loaded.indian, unclosedQuote: table.unclosedQuote,
+      settings: loaded.settings, indian: loaded.indian, unclosedQuote: table.unclosedQuote, sheets: book?.names ?? null, sheet: book?.name ?? null,
       preview: (loaded.preview ?? []).map(s => ({ name: s.name, every: s.every, count: s.values.length, issues: s.issues,
         first: s.values.length ? labelOf(s, 0) : '', last: s.values.length ? labelOf(s, s.values.length - 1) : '' })) };
     if (loaded.questions.length) return self.postMessage({ ...base, done: true, results: [] });

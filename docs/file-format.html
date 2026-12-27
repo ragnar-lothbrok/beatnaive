@@ -24,7 +24,7 @@
 <p class="lead">What the file you load should look like, and what is in the file you download.</p>
 
 <h2 id="input">The file you load</h2>
-<p>A CSV file with one row per day, week or month. Two layouts are understood.</p>
+<p>A CSV file, an Excel workbook (.xlsx), or cells copied from a spreadsheet and pasted in, with one row per day, week or month. Two layouts are understood.</p>
 
 <h3>One row per date</h3>
 <p>A date column and one or more number columns. Each number column becomes its own series.</p>
@@ -39,6 +39,20 @@ Mar 2019,"1,65,129"</code></pre>
 01/01/2024,Tea 250g,41
 01/01/2024,Bath soap,23
 02/01/2024,Tea 250g,26</code></pre>
+
+<h3 id="excel">Excel workbooks</h3>
+<ul>
+  <li><b>.xlsx only.</b> An old .xls file or a workbook with a password is refused with a message that says to save it as .xlsx or CSV.</li>
+  <li><b>Which sheet.</b> The first sheet that holds a table is read. If the workbook has more sheets they are named, and you can pick another under "Columns and options" or with <code>--sheet</code>.</li>
+  <li><b>Date cells</b> are read as the real date behind them, whatever way they are shown, so there is no day-first or month-first question for them.</li>
+  <li><b>Number cells</b> are read as the stored number, not as the rounded or grouped text on screen.</li>
+  <li><b>Formula cells</b> use the result stored in the file. Formulas are not worked out again.</li>
+  <li><b>Empty rows</b> are skipped. Charts, colours, merged cells and hidden rows are ignored.</li>
+</ul>
+<p>The workbook is unpacked and read on your device, like every other file.</p>
+
+<h3 id="paste">Pasted cells</h3>
+<p>Select the cells in your spreadsheet with their headings, copy, and paste into the box under "Or paste cells copied from a spreadsheet". Pasted cells arrive with tabs between them and are read like a file. Numbers and dates are read as they were shown in the spreadsheet.</p>
 
 <h3>What is read</h3>
 <div class="scroll"><table>
@@ -59,6 +73,7 @@ Mar 2019,"1,65,129"</code></pre>
   <li><b>Periods with no number.</b> You choose whether an empty period means zero or not known. Gaps are never filled quietly.</li>
   <li><b>A date that appears twice.</b> The numbers are added up unless you choose the average or the last one. The count is shown.</li>
   <li><b>A last period that is not over yet.</b> It looks like a drop, so it is left out when it is clearly part-finished. You can keep it.</li>
+  <li><b>A one-off you want left out.</b> A past period can be treated as not known, for a closure or some other event that will not come again. This happens only when you ask, it is listed with the value that was left out, and you can put it back.</li>
   <li><b>Cells that cannot be read</b> as a date or a number are counted, shown with the first example, and treated as empty.</li>
 </ul>
 <p>The page forecasts at most the 60 largest series in one file. The command line tool has no such limit.</p>

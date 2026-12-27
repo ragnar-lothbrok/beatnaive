@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readTable, buildSeries, guessColumns, parseCSV, toNumber, guessDecimal, parseDate, dateOrder, detectSpacing, labelOf, isoDay } from '../src/index.js';
+import { tableFromRows, readTable, buildSeries, guessColumns, parseCSV, toNumber, guessDecimal, parseDate, dateOrder, detectSpacing, labelOf, isoDay } from '../src/index.js';
 
 const load = (text, options) => buildSeries(readTable(text), options);
 const days = (from, n) => Array.from({ length: n }, (_, i) => isoDay(parseDate(from) + i));
@@ -146,4 +146,19 @@ test('a file without a header row, and helpful errors', () => {
   assert.throws(() => load(''), /empty/);
   assert.throws(() => load('a,b\nx,y\n'), /No date column/);
   assert.throws(() => load('date,sales\n2026-01-01,5\n2026-01-02,6\n', { date: 'nope' }), /no column called "nope"/);
+});
+
+test('pasted cells: tabs between cells, with numbers and dates as the spreadsheet shows them', () => {
+  const pasted = 'Date\tShop sales\tNote\r\n01-Jan-2026\t1,23,456\t\r\n02-Jan-2026\t98,500.50\tmarket day, busy\r\n03-Jan-2026\t₹ 1,02,000\t\r\n\r\n';
+  const table = readTable(pasted);
+  assert.deepEqual(table.headers, ['Date', 'Shop sales', 'Note']);
+  assert.equal(table.rows.length, 3);
+  assert.equal(table.rows[1][2], 'market day, busy', 'a comma inside a pasted cell does not split it');
+  const loaded = buildSeries(table, {});
+  assert.deepEqual(loaded.series[0].values, [123456, 98500.5, 102000]);
+  assert.equal(loaded.indian, true);
+  // Rows of cells from any source make the same table as the same cells read from text.
+  const fromRows = tableFromRows([['Date', 'Shop sales', 'Note'], [' 01-Jan-2026 ', '1,23,456', null], [], ['02-Jan-2026', '98,500.50', 'market day, busy'], ['03-Jan-2026', '₹ 1,02,000']]);
+  assert.deepEqual(buildSeries(fromRows, {}).series, loaded.series);
+  assert.equal(fromRows.unclosedQuote, false);
 });

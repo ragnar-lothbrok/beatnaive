@@ -43,6 +43,27 @@ console.log(result.forecast); // [{ step, value, low, high }, ...]</code></pre>
 </div>
 
 <div class="fn">
+<h3 id="api-tableFromRows"><code>tableFromRows(rows)</code></h3>
+<p>The same table from rows of cell text, however they were read. <code>readTable</code> is <code>parseCSV</code> followed by this. Use it with the rows from <a href="#api-readWorkbook"><code>readWorkbook</code></a>. Cells are trimmed and empty rows dropped.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-readWorkbook"><code>readWorkbook(bytes, options)</code></h3>
+<p>Reads one sheet of an Excel workbook (.xlsx). <code>bytes</code> is a <code>Uint8Array</code> or <code>ArrayBuffer</code>. Returns a promise of <code>{ names, name, rows }</code>: every sheet name, the name of the sheet that was read, and its rows as arrays of cell text. Date cells come out as <code>2026-04-03</code> and number cells as plain digits.</p>
+<p>The one option is <code>sheet</code>, a sheet name. Without it the first sheet with at least two rows is read. Rejects with a plain sentence for an old .xls file, a workbook with a password, a damaged file, a sheet name that does not exist, or a part that unpacks to more than 200 MB.</p>
+<pre><code>import { readWorkbook, tableFromRows, buildSeries } from './src/index.js';
+import { readFileSync } from 'node:fs';
+
+const book = await readWorkbook(readFileSync('test/fixtures/shop.xlsx'));
+const { series } = buildSeries(tableFromRows(book.rows), {});</code></pre>
+</div>
+
+<div class="fn">
+<h3 id="api-looksLikeWorkbook"><code>looksLikeWorkbook(bytes)</code></h3>
+<p><code>true</code> when the first bytes are those of a workbook, including an old or locked one, and not text. Use it to choose between <code>readWorkbook</code> and <code>readTable</code>.</p>
+</div>
+
+<div class="fn">
 <h3 id="api-guessColumns"><code>guessColumns(table)</code></h3>
 <p>A first guess at which column is which: <code>{ date, values, product }</code>, where <code>date</code> and <code>product</code> are column names or <code>null</code> and <code>values</code> is an array of names. Columns that look like an id, invoice number or phone number are not offered as values.</p>
 </div>
@@ -61,6 +82,7 @@ console.log(result.forecast); // [{ step, value, low, high }, ...]</code></pre>
     <tr><td><code>gap</code></td><td><code>'zero'</code> or <code>'missing'</code></td><td>asked if there are gaps</td></tr>
     <tr><td><code>repeats</code></td><td><code>'sum'</code>, <code>'mean'</code>, <code>'last'</code></td><td><code>'sum'</code></td></tr>
     <tr><td><code>lastPeriod</code></td><td><code>'auto'</code>, <code>'keep'</code>, <code>'drop'</code></td><td><code>'auto'</code></td></tr>
+    <tr><td><code>leaveOut</code></td><td>array of periods to treat as not known. Each is a date inside the period, such as <code>'2023-04'</code>, for every series, or <code>{ period, series }</code> for one series</td><td>none</td></tr>
     <tr><td><code>today</code></td><td>day number; a last period that ends on or after it counts as part-finished</td><td>not used</td></tr>
   </tbody>
 </table></div>
@@ -73,12 +95,12 @@ console.log(result.forecast); // [{ step, value, low, high }, ...]</code></pre>
     <tr><td><code>preview</code></td><td>Every series as read, including ones with no numbers, for showing what was found.</td></tr>
     <tr><td><code>notes</code></td><td>Things noticed while reading, as sentences.</td></tr>
     <tr><td><code>columns</code></td><td><code>{ date, values, product }</code> as used.</td></tr>
-    <tr><td><code>settings</code></td><td><code>{ dateOrder, native, every, gap, repeats, lastPeriod }</code> as used. <code>native</code> is the spacing found in the file.</td></tr>
+    <tr><td><code>settings</code></td><td><code>{ dateOrder, native, every, gap, repeats, lastPeriod, leaveOut }</code> as used. <code>native</code> is the spacing found in the file.</td></tr>
     <tr><td><code>indian</code></td><td><code>true</code> when the file groups digits as 1,23,456.</td></tr>
   </tbody>
 </table></div>
-<p>One series is <code>{ name, every, start, values, anchor, issues }</code>. <code>start</code> is the period number of the first value, <code>anchor</code> the day weekly periods are counted from; pass both to <a href="#api-labelOf"><code>labelOf</code></a> through the series. <code>issues</code> holds <code>gaps</code>, <code>gapExamples</code>, <code>repeats</code>, <code>copies</code>, <code>zeros</code>, <code>partial</code>, <code>looksLow</code>, <code>droppedLast</code>, <code>droppedFirst</code> and <code>incomplete</code>.</p>
-<p>Throws with a plain sentence when a named column does not exist, no dates can be read, or the dates are not daily, weekly or monthly.</p>
+<p>One series is <code>{ name, every, start, values, anchor, issues }</code>. <code>start</code> is the period number of the first value, <code>anchor</code> the day weekly periods are counted from; pass both to <a href="#api-labelOf"><code>labelOf</code></a> through the series. <code>issues</code> holds <code>gaps</code>, <code>gapExamples</code>, <code>repeats</code>, <code>copies</code>, <code>zeros</code>, <code>partial</code>, <code>looksLow</code>, <code>droppedLast</code>, <code>droppedFirst</code>, <code>incomplete</code> and <code>leftOut</code>, a list of <code>{ index, label, value }</code> for each period left out on request.</p>
+<p>Throws with a plain sentence when a named column does not exist, no dates can be read, the dates are not daily, weekly or monthly, or a period to leave out is not a date.</p>
 </div>
 
 <div class="fn">
@@ -195,6 +217,31 @@ console.log(result.forecast); // [{ step, value, low, high }, ...]</code></pre>
 <div class="fn">
 <h3 id="api-HORIZON"><code>HORIZON</code></h3>
 <p>Default steps ahead: <code>{ daily: 14, weekly: 8, monthly: 3 }</code>.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-runOut"><code>runOut(result, stock, options)</code></h3>
+<p>From a result of <code>analyse</code> and the units in hand now, when the stock may run out. Steps are counted from 1, and <code>null</code> means not within the forecast.</p>
+<div class="scroll"><table>
+  <thead><tr><th>Option</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><code>leadTime</code></td><td>Whole periods an order placed now takes to arrive.</td></tr>
+    <tr><td><code>labels</code></td><td>Names of the future periods, for the sentences.</td></tr>
+    <tr><td><code>format</code></td><td>A function from a number to text, for the sentences.</td></tr>
+  </tbody>
+</table></div>
+<p>Returns <code>null</code> when there is no forecast or the stock is not a number of zero or more, otherwise:</p>
+<div class="scroll"><table>
+  <thead><tr><th>Key</th><th>What it holds</th></tr></thead>
+  <tbody>
+    <tr><td><code>likely</code></td><td>The first step where the forecast total reaches the stock.</td></tr>
+    <tr><td><code>early</code>, <code>late</code></td><td>The same for the high and the low end of the range. <code>null</code> when no range is shown.</td></tr>
+    <tr><td><code>beforeDelivery</code></td><td>With a lead time: <code>'likely'</code>, <code>'possible'</code>, <code>'unlikely'</code>, or <code>'unknown'</code> when the forecast is shorter than the lead time. Otherwise <code>null</code>.</td></tr>
+    <tr><td><code>short</code></td><td>With a lead time inside the forecast: how much is missing when the order arrives, as <code>{ value, low, high }</code>, never below zero.</td></tr>
+    <tr><td><code>text</code></td><td>One or two sentences that say the same in plain words.</td></tr>
+    <tr><td><code>stock</code></td><td>The stock figure used.</td></tr>
+  </tbody>
+</table></div>
 </div>
 
 <h2 id="export">Export</h2>

@@ -1,7 +1,7 @@
 {
   "name": "beatnaive",
   "version": "0.1.0",
-  "description": "Forecast sales from a CSV in the browser, and find out honestly whether the forecast beats repeating the past.",
+  "description": "Forecast sales from a CSV or Excel file in the browser, and find out honestly whether the forecast beats repeating the past.",
   "type": "module",
   "private": true,
   "license": "MIT",
@@ -15,7 +15,7 @@
   "bin": { "beatnaive": "bin/beatnaive.js" },
   "engines": { "node": ">=20" },
   "scripts": {
-    "test": "node --test test/reference.test.js test/load.test.js test/backtest.test.js test/cli.test.js test/docs.test.js",
+    "test": "node --test test/reference.test.js test/load.test.js test/backtest.test.js test/cli.test.js test/xlsx.test.js test/stock.test.js test/docs.test.js",
     "serve": "node bin/serve.js",
     "measure": "node eval/measure.js",
     "samples": "node eval/make-samples.js"

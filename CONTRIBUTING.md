@@ -40,6 +40,8 @@ The docs pages are at http://127.0.0.1:8123/docs/ while the server runs.
 | `test/load.test.js` | Reading files: separators, numbers, dates, spacing, gaps, repeats, part-finished periods |
 | `test/backtest.test.js` | No look-ahead, the verdict, ranges, odd inputs (short, all zeros, constant, one huge outlier), CSV export |
 | `test/cli.test.js` | The command line tool on every sample, the page's content security policy, no browser storage |
+| `test/xlsx.test.js` | Reading Excel workbooks: a file written by another program, every kind of cell, and files that must be refused |
+| `test/stock.test.js` | Leaving out a period, and when stock in hand may run out |
 | `test/docs.test.js` | The docs and the README list exactly the functions, options, methods and CSV columns the code has |
 
 The same tests run on GitHub for Node 20, 22 and 24 on every push and pull request.
@@ -49,12 +51,13 @@ Two slower scripts are not part of `npm test`:
 - `npm run measure` runs the tool on 5,600 made-up series with known answers and rewrites `eval/results.json`. It takes about two and a half minutes. Run it when you change a method, the testing or the verdict rule. If the numbers move, update `eval/results.md` and the "Measured results" part of the README, and say so in your pull request.
 - `npm run samples` remakes the files in `samples/`. It gives the same files every time.
 
-To remake the reference numbers after changing `reference/make_reference.py`:
+To remake the reference numbers after changing `reference/make_reference.py`, or the test workbook after changing `reference/make_workbook.py`:
 
 ```
 python3 -m venv .venv
 .venv/bin/pip install -r reference/requirements.txt
 .venv/bin/python reference/make_reference.py
+.venv/bin/python reference/make_workbook.py
 ```
 
 ## Where things are
@@ -62,6 +65,7 @@ python3 -m venv .venv
 - `src/csv.js`, `src/dates.js`, `src/load.js`: from CSV text to evenly spaced series.
 - `src/methods.js`: the forecasting methods.
 - `src/backtest.js`: testing on the past, the verdict, ranges, unusual points.
+- `src/xlsx.js`: reading Excel workbooks. `src/stock.js`: when stock in hand may run out.
 - `src/export.js`: the CSV download. `src/index.js`: what the engine exports.
 - `src/app.js`, `src/chart.js`, `src/worker.js`, `index.html`, `style.css`: the page.
 - `bin/`: the command line tool and a small local server.

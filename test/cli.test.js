@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { readFileSync, mkdtempSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -45,8 +45,68 @@ test('the page blocks requests to other sites and uses no browser storage', () =
   assert.match(policy, /connect-src 'self'/);
   assert.doesNotMatch(policy, /https?:|\*|unsafe/);
   assert.doesNotMatch(html.replace(/<a href="https:\/\/github\.com\/ragnar-lothbrok\/beatnaive">/, ''), /(src|href)="(https?:)?\/\//);
-  for (const file of ['app.js', 'worker.js', 'chart.js', 'backtest.js', 'load.js', 'methods.js', 'csv.js', 'dates.js', 'export.js', 'index.js']) {
+  const sources = readdirSync(join(root, 'src'));
+  assert.ok(sources.length >= 12);
+  for (const file of sources) {
     const code = readFileSync(join(root, 'src', file), 'utf8');
     assert.doesNotMatch(code, /localStorage|sessionStorage|indexedDB|document\.cookie|caches\.|XMLHttpRequest|WebSocket|sendBeacon|innerHTML|eval\(/, file);
   }
+});
+
+test('command line: reads an .xlsx workbook, names its sheets, and takes --sheet', () => {
+  const book = join(root, 'test/fixtures/shop.xlsx');
+  const r = cli(book);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /Note: This workbook has 3 sheets\. "Monthly sales" was read\. Use --sheet to read another: Read me, Daily units\./);
+  assert.match(r.stdout, /Sales \(Rs\): 48 monthly numbers, 2021-01 to 2024-12/);
+  const daily = cli(book, '--sheet', 'Daily units', '--json');
+  assert.equal(daily.status, 0, daily.stderr);
+  const out = JSON.parse(daily.stdout);
+  assert.deepEqual(out.series.map(s => s.name), ['Tea 250g', 'Bath soap']);
+  assert.equal(out.settings.sheet, 'Daily units');
+  assert.deepEqual(out.settings.sheets, ['Read me', 'Monthly sales', 'Daily units']);
+  const wrong = cli(book, '--sheet', 'Nope');
+  assert.equal(wrong.status, 2);
+  assert.match(wrong.stderr, /There is no sheet called "Nope"/);
+  const notBook = cli(join(root, 'samples/weekly-visitors.csv'), '--sheet', 'Data');
+  assert.equal(notBook.status, 2);
+  assert.match(notBook.stderr, /--sheet is only for \.xlsx workbooks/);
+});
+
+test('command line: reads pasted cells from standard input', () => {
+  const pasted = 'Month\tSales\r\n' + Array.from({ length: 30 }, (_, i) => `${String((i % 12) + 1).padStart(2, '0')}/${2022 + Math.floor(i / 12)}\t1,${20 + (i % 7)},${String(100 + i * 9)}`).join('\r\n') + '\r\n';
+  const r = spawnSync(process.execPath, [join(root, 'bin/beatnaive.js'), '-'], { encoding: 'utf8', input: pasted });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /Sales: 30 monthly numbers, 2022-01 to 2024-06/);
+  assert.match(r.stdout, /1,2\d,\d{3}/, 'numbers grouped the Indian way are shown the same way');
+  const empty = spawnSync(process.execPath, [join(root, 'bin/beatnaive.js'), '-'], { encoding: 'utf8', input: '' });
+  assert.equal(empty.status, 2);
+  assert.match(empty.stderr, /The file is empty/);
+});
+
+test('command line: --leave-out, --stock and --lead-time', () => {
+  const file = join(root, 'samples/shop-monthly-sales.csv');
+  const plain = cli(file);
+  assert.match(plain.stdout, /Worth a look: 2023-04/);
+  assert.doesNotMatch(plain.stdout, /in hand|Left out/);
+  const left = cli(file, '--leave-out', '2023-04');
+  assert.equal(left.status, 0, left.stderr);
+  assert.match(left.stdout, /Note: 1 number left out at your request and treated as not known\./);
+  assert.match(left.stdout, /Left out at your request: 2023-04 \(1,16,350\)\./);
+  assert.doesNotMatch(left.stdout, /Worth a look: 2023-04/);
+  const bad = cli(file, '--leave-out', 'sometime');
+  assert.equal(bad.status, 2);
+  assert.match(bad.stderr, /"sometime" is not a date this tool can read/);
+
+  const stock = cli(file, '--stock', '500000', '--lead-time', '1');
+  assert.equal(stock.status, 0, stock.stderr);
+  assert.match(stock.stdout, /With 5,00,000 in hand, stock may run out around 2025-02\./);
+  assert.match(stock.stdout, /An order placed now arrives in 1 month\. Stock should last until then\./);
+  const json = JSON.parse(cli(file, '--stock', '500000', '--lead-time', '2', '--json').stdout);
+  assert.equal(json.series[0].runOut.likely, 2);
+  assert.equal(json.series[0].runOut.beforeDelivery, 'likely');
+  assert.ok(json.series[0].runOut.short.value > 0);
+  assert.equal(JSON.parse(cli(file, '--json').stdout).series[0].runOut, undefined);
+  for (const args of [['--lead-time', '2'], ['--stock', '-5'], ['--stock', 'lots'], ['--stock', '10', '--lead-time', '0'], ['--stock', '10', '--lead-time', '1.5']])
+    assert.equal(cli(file, ...args).status, 2, args.join(' '));
 });

@@ -2,6 +2,7 @@
 
 import { fmt } from './backtest.js';
 import { toCSV } from './export.js';
+import { runOut } from './stock.js';
 import { drawChart } from './chart.js';
 
 const $ = id => document.getElementById(id);
@@ -26,7 +27,7 @@ const SAMPLES = [
 ];
 const UNIT = { daily: ['day', 'days'], weekly: ['week', 'weeks'], monthly: ['month', 'months'] };
 
-const state = { text: null, fileName: '', load: {}, run: {}, answer: null, picked: 0, jobs: 0, stockSteps: null, onHand: '' };
+const state = { text: null, bytes: null, fileName: '', load: {}, run: {}, answer: null, picked: 0, jobs: 0, stockSteps: null, onHand: '', leadTime: '' };
 let worker = null;
 
 function start() {
@@ -47,7 +48,7 @@ function start() {
   $('results').hidden = false;
   $('busy').hidden = false;
   $('busy').textContent = 'Reading the file…';
-  worker.postMessage({ id: ++state.jobs, text: state.text, load: { ...state.load, today }, run: state.run });
+  worker.postMessage({ id: ++state.jobs, text: state.text, bytes: state.bytes, load: { ...state.load, today }, run: state.run });
 }
 
 function showError(message) {
@@ -57,8 +58,9 @@ function showError(message) {
   if (!state.answer) $('results').hidden = true;
 }
 
-function open(text, name) {
-  Object.assign(state, { text, fileName: name, load: {}, run: {}, answer: null, picked: 0, stockSteps: null, onHand: '' });
+function open(content, name) {
+  const bytes = typeof content === 'string' ? null : content;
+  Object.assign(state, { text: bytes ? null : content, bytes, fileName: name, load: {}, run: {}, answer: null, picked: 0, stockSteps: null, onHand: '', leadTime: '' });
   $('setup').hidden = true;
   $('all').replaceChildren(); $('one').replaceChildren();
   start();
@@ -67,8 +69,18 @@ function open(text, name) {
 async function openFile(file) {
   if (!file) return;
   if (file.size > 30e6) return showError('This file is larger than 30 MB. Add it up to days, weeks or months first.');
-  open(await file.text(), file.name);
+  // A workbook starts with the letters PK (or, for an old .xls or a locked one, with D0 CF); anything else is read as text.
+  const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+  const workbook = (head[0] === 0x50 && head[1] === 0x4b) || (head[0] === 0xd0 && head[1] === 0xcf);
+  open(workbook ? await file.arrayBuffer() : await file.text(), file.name);
 }
+
+function usePasted() {
+  const text = $('paste').value;
+  if (!text.trim()) return showError('Nothing was pasted. Copy the cells in your spreadsheet, with their headings, and paste them into the box.');
+  open(text, 'pasted numbers');
+}
+$('use-paste').addEventListener('click', usePasted);
 
 // ---- loading ----
 $('file').addEventListener('change', e => { openFile(e.target.files[0]); e.target.value = ''; });
@@ -148,6 +160,13 @@ function renderSetup(a) {
     });
     check.append(h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Series'), h('th', { class: 'num' }, 'Numbers'), h('th', {}, 'What was found'))), h('tbody', {}, rows))));
   }
+  const leftOut = a.preview.flatMap(s => (s.issues.leftOut ?? []).map(l => ({ ...l, series: s.name })));
+  if (leftOut.length) check.append(h('div', { class: 'left-out' }, h('p', {}, 'Left out at your request, and treated as not known:'),
+    h('ul', {}, leftOut.map(l => h('li', {}, `${a.preview.length > 1 ? `${l.series}: ` : ''}${l.label} (${fmt(l.value, a.indian)}) `,
+      h('button', { class: 'plain', type: 'button', onclick: () => {
+        const rest = (state.load.leaveOut ?? []).filter(x => !(x.period === l.label && x.series === l.series));
+        setLoad('leaveOut', rest.length ? rest : undefined);
+      } }, 'Put back'))))));
   if (a.notes.length || a.unclosedQuote) check.append(h('ul', {}, [...a.notes, a.unclosedQuote ? 'A quote mark in the file is never closed, so the end of the file may have been read wrongly.' : null].filter(Boolean).map(n => h('li', {}, n))));
 
   // Columns and options
@@ -155,6 +174,9 @@ function renderSetup(a) {
   fields.replaceChildren();
   const columns = a.headers.map(name => [name, name]);
   const values = state.load.values ?? a.columns.values;
+  if (a.sheets?.length > 1) fields.append(choice('Sheet', `This workbook has ${a.sheets.length} sheets.`, a.sheets.map(name => [name, name]), a.sheet, v => {
+    state.load = { sheet: v }; state.run = {}; state.picked = 0; state.stockSteps = null; start();
+  }));
   fields.append(
     choice('Date column', null, columns, a.columns.date, v => setLoad('date', v)),
     h('div', { class: 'field' }, h('span', { class: 'name' }, 'Numbers to forecast'),
@@ -236,6 +258,8 @@ function render() {
   const steps = Math.min(state.stockSteps ?? r.horizon, r.horizon), t = r.totals[steps - 1];
   const onHand = state.onHand === '' ? null : Number(state.onHand);
   const need = v => Math.max(0, v - (onHand ?? 0));
+  const lead = state.leadTime === '' ? undefined : Math.round(Number(state.leadTime));
+  const out = onHand !== null && onHand > 0 ? runOut(r, onHand, { leadTime: lead >= 1 ? lead : undefined, labels: ahead, format: n }) : null;
   const stock = h('div', { class: 'stock' }, h('h3', {}, 'How much you may need'),
     h('p', { class: 'big' }, level
       ? `Over the next ${steps} ${unit[steps === 1 ? 0 : 1]} you may need between ${n(t.low)} and ${n(t.high)}. The middle estimate is ${n(t.value)}.`
@@ -243,7 +267,10 @@ function render() {
     onHand !== null && onHand > 0 && h('p', {}, level ? `With ${n(onHand)} in hand, that leaves between ${n(need(t.low))} and ${n(need(t.high))} to get.` : `With ${n(onHand)} in hand, that leaves about ${n(need(t.value))} to get.`),
     h('p', {}, h('label', {}, `${unit[1][0].toUpperCase() + unit[1].slice(1)} to cover `, h('select', { onchange: e => { state.stockSteps = Number(e.target.value); render(); } },
       r.totals.map(x => h('option', { value: String(x.steps), selected: x.steps === steps }, String(x.steps))))),
-    h('label', {}, 'Already in hand ', h('input', { type: 'number', min: 0, value: state.onHand, onchange: e => { state.onHand = e.target.value; render(); } }))),
+    h('label', {}, 'Already in hand ', h('input', { type: 'number', min: 0, value: state.onHand, onchange: e => { state.onHand = e.target.value; render(); } })),
+    h('label', {}, `${unit[1][0].toUpperCase() + unit[1].slice(1)} an order takes to arrive `, h('input', { type: 'number', min: 1, max: 366, step: 1, value: state.leadTime, onchange: e => { state.leadTime = e.target.value; render(); } }))),
+    out && h('div', { class: 'run-out' }, out.text.map(line => h('p', {}, line))),
+    onHand === null && state.leadTime !== '' && h('p', { class: 'quiet' }, 'Type what you have in hand to see when it may run out.'),
     h('p', { class: 'quiet' }, level ? `About one time in ${Math.round(1 / (1 - r.range.level))} the real total should fall outside this range, and more often if something changes that the past did not show. Delivery time and how much risk of running out you accept are for you to add.` : 'Treat this as a rough guide only.'));
   one.append(stock);
 
@@ -273,9 +300,10 @@ function render() {
   // unusual points
   one.append(h('h3', {}, 'Unusual points'));
   if (!r.unusual.length) one.append(h('p', {}, 'No past number was far from what the method expected.'));
-  else one.append(h('p', {}, 'These past numbers were far from what the method expected one step earlier. They may be real (a festival, a stock-out, a bulk order) or a typing slip. They are worth a look, not errors, and nothing was changed.'),
-    h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, unit[0][0].toUpperCase() + unit[0].slice(1)), h('th', { class: 'num' }, 'Number'), h('th', { class: 'num' }, 'Expected about'))),
-      h('tbody', {}, r.unusual.slice(0, 30).map(u => h('tr', {}, h('td', {}, labels[u.index]), h('td', { class: 'num' }, n(u.value)), h('td', { class: 'num' }, n(u.expected))))))),
+  else one.append(h('p', {}, 'These past numbers were far from what the method expected one step earlier. They may be real (a festival, a stock-out, a bulk order) or a typing slip. They are worth a look, not errors, and nothing was changed. If one was a one-off that will not come again, such as a closure, you can leave it out: it is then treated as not known.'),
+    h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, unit[0][0].toUpperCase() + unit[0].slice(1)), h('th', { class: 'num' }, 'Number'), h('th', { class: 'num' }, 'Expected about'), h('th', {}, ''))),
+      h('tbody', {}, r.unusual.slice(0, 30).map(u => h('tr', {}, h('td', {}, labels[u.index]), h('td', { class: 'num' }, n(u.value)), h('td', { class: 'num' }, n(u.expected)),
+        h('td', {}, h('button', { class: 'plain', type: 'button', 'aria-label': `Leave out ${labels[u.index]}`, onclick: () => setLoad('leaveOut', [...(state.load.leaveOut ?? []), { period: labels[u.index], series: series.name }]) }, 'Leave out'))))))),
     r.unusual.length > 30 ? h('p', { class: 'quiet' }, `${r.unusual.length - 30} more are not listed.`) : '');
   if (r.notes.length) one.append(h('h3', {}, 'Notes'), h('ul', {}, r.notes.map(x => h('li', {}, x))));
 }

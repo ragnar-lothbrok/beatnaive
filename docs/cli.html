@@ -25,7 +25,7 @@
 <pre><code>git clone https://github.com/ragnar-lothbrok/beatnaive.git
 cd beatnaive
 node bin/beatnaive.js samples/shop-monthly-sales.csv</code></pre>
-<p>The general form is <code>node bin/beatnaive.js &lt;file.csv&gt; [options]</code>, one file at a time.</p>
+<p>The general form is <code>node bin/beatnaive.js &lt;file&gt; [options]</code>, one file at a time. The file is a CSV file or an Excel workbook (.xlsx). Use <code>-</code> as the file to read CSV text, or cells pasted from a spreadsheet, from standard input.</p>
 
 <h2 id="options">Options</h2>
 <div class="scroll"><table>
@@ -40,9 +40,13 @@ node bin/beatnaive.js samples/shop-monthly-sales.csv</code></pre>
     <tr><td><code>--every daily|weekly|monthly</code></td><td>Add days up into weeks or months.</td><td>as in the file</td></tr>
     <tr><td><code>--repeats sum|mean|last</code></td><td>What to do when a date appears twice.</td><td>sum</td></tr>
     <tr><td><code>--last-period auto|keep|drop</code></td><td>Whether to leave out a last period that is not over yet.</td><td>auto</td></tr>
+    <tr><td><code>--sheet NAME</code></td><td>Which sheet of an .xlsx workbook to read.</td><td>the first sheet that holds a table</td></tr>
+    <tr><td><code>--leave-out DATE</code></td><td>Treat one past period as not known, for a one-off such as a closure. Any date inside the period names it. Repeat it for more. Applies to every series in the file.</td><td>nothing left out</td></tr>
     <tr><td><code>--season N</code></td><td>Periods in one season. Use 1 for no season.</td><td>7, 52 or 12</td></tr>
     <tr><td><code>--range 80|95</code></td><td>Which range to show. A 95% range needs 39 test points.</td><td>80</td></tr>
     <tr><td><code>--tests N</code></td><td>The most test points to use.</td><td>40, or 5 times the steps ahead</td></tr>
+    <tr><td><code>--stock N</code></td><td>Units in hand now. Adds a line on when the stock may run out. The same figure is used for every series.</td><td>not used</td></tr>
+    <tr><td><code>--lead-time N</code></td><td>Periods an order placed now takes to arrive. Needs <code>--stock</code>. Adds a line on whether the stock lasts until then.</td><td>not used</td></tr>
     <tr><td><code>--csv FILE</code></td><td>Also write the forecast as CSV. The columns are listed under <a href="file-format.html#output">File formats</a>.</td><td></td></tr>
     <tr><td><code>--json</code></td><td>Print everything as JSON in place of the text report.</td><td></td></tr>
     <tr><td><code>--help</code></td><td>Print the list of options.</td><td></td></tr>
@@ -56,6 +60,13 @@ node bin/beatnaive.js samples/shop-monthly-sales.csv</code></pre>
   Answer with --gap zero or --gap missing.
 
 $ node bin/beatnaive.js samples/daily-units-by-product.csv --gap zero --steps 7</code></pre>
+
+<h2 id="stock">Stock in hand</h2>
+<pre><code>$ node bin/beatnaive.js samples/shop-monthly-sales.csv --stock 500000 --lead-time 1
+  ...
+  With 5,00,000 in hand, stock may run out around 2025-02.
+  An order placed now arrives in 1 month. Stock should last until then.</code></pre>
+<p>The run-out line comes from the forecast totals, and the early and late cases from the same range as the forecast. It is an estimate, not an instruction to order.</p>
 
 <h2 id="exit">Exit codes</h2>
 <div class="scroll"><table>
@@ -75,8 +86,8 @@ $ node bin/beatnaive.js samples/daily-units-by-product.csv --gap zero --steps 7<
   <thead><tr><th>Key</th><th>What it holds</th></tr></thead>
   <tbody>
     <tr><td><code>notes</code></td><td>Things noticed while reading the file, as sentences.</td></tr>
-    <tr><td><code>settings</code></td><td>How the file was read: <code>dateOrder</code>, <code>native</code> (the spacing found), <code>every</code> (the spacing used), <code>gap</code>, <code>repeats</code>, <code>lastPeriod</code>.</td></tr>
-    <tr><td><code>series</code></td><td>One entry per series: the result of <a href="api.html#api-analyse"><code>analyse</code></a>, plus <code>periods</code>, the label of each forecast period.</td></tr>
+    <tr><td><code>settings</code></td><td>How the file was read: <code>dateOrder</code>, <code>native</code> (the spacing found), <code>every</code> (the spacing used), <code>gap</code>, <code>repeats</code>, <code>lastPeriod</code>, <code>leaveOut</code>, and for a workbook <code>sheet</code> and <code>sheets</code>.</td></tr>
+    <tr><td><code>series</code></td><td>One entry per series: the result of <a href="api.html#api-analyse"><code>analyse</code></a>, plus <code>periods</code>, the label of each forecast period, and with <code>--stock</code> the result of <a href="api.html#api-runOut"><code>runOut</code></a> as <code>runOut</code>.</td></tr>
   </tbody>
 </table></div>
 <pre><code>$ node bin/beatnaive.js samples/daily-units-by-product.csv --gap zero --steps 7 --json

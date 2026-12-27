@@ -1,6 +1,6 @@
 # beatnaive
 
-Forecast sales or any other numbers from a CSV file, and find out honestly whether the forecast is better than simply repeating the past. It runs in your browser. The file never leaves it.
+Forecast sales or any other numbers from a CSV or Excel file, and find out honestly whether the forecast is better than simply repeating the past. It runs in your browser. The file never leaves it.
 
 **Try it: https://ragnar-lothbrok.github.io/beatnaive/**
 
@@ -34,19 +34,20 @@ A forecast is an estimate made from past numbers. It is not financial or busines
 - [The tests](#the-tests)
 - [Privacy](#privacy)
 - [Limits](#limits)
+- [Decisions made for the owner to confirm](#decisions-made-for-the-owner-to-confirm)
 - [Contributing](#contributing)
 - [Licence](#licence)
 
 ## What it does
 
-- **Reads the CSV you already have.** A date column and number columns, or one row per date and product. Commas, semicolons or tabs; Indian (1,23,456) and western grouping; currency signs; decimal commas; many date layouts. Daily, weekly or monthly.
+- **Reads the file you already have.** A CSV file, an Excel workbook (.xlsx), or cells copied from a spreadsheet and pasted in. A date column and number columns, or one row per date and product. Commas, semicolons or tabs; Indian (1,23,456) and western grouping; currency signs; decimal commas; many date layouts. Daily, weekly or monthly.
 - **Asks when the file is unclear.** It asks which way round a date such as 03/04/2026 is, and whether a period with no number means zero or not known. It never fills gaps quietly.
 - **Shows what it found.** Gaps, dates that appear twice, zeros, cells it could not read, and a last period that is not over yet.
 - **Tests nine methods on your own history.** Three simple ones (last value, same period last season, average) and six models (simple, trend and fading-trend smoothing, two kinds of seasonal smoothing, one for slow sellers).
 - **Gives one plain verdict.** A model is used only when it clearly beats the best simple method. Otherwise it says to use the simple method, or that there is not enough history to tell.
 - **Gives ranges it can stand behind.** Ranges come from how far the method missed in testing. The tool reports how often such ranges held, and shows no range when there are too few test points.
-- **Lists unusual points** as worth a look, without removing or changing them.
-- **Turns the forecast into "how much you may need"**, less the stock you type in.
+- **Lists unusual points** as worth a look, without removing or changing them. If one was a one-off that will not come again, such as a closure, you can leave it out with one press, and put it back the same way.
+- **Turns the forecast into "how much you may need"**, less the stock you type in, and says when that stock may run out and whether it lasts until an order placed now would arrive.
 - **Downloads the forecast as CSV**, with the method, settings and test results, safe to open in a spreadsheet.
 - **Handles several products in one file**, each with its own verdict.
 - **Keeps the file on your device.** No upload, no account, nothing saved.
@@ -56,12 +57,13 @@ Everything here is real and runs on your device. There are no stand-ins, no demo
 
 ## Quick start for a shop owner
 
-1. Export your sales to a CSV file. Any spreadsheet can do this with "Save as CSV". You need one column with dates and one or more columns with numbers. One row per day, week or month.
-2. Open https://ragnar-lothbrok.github.io/beatnaive/ and choose the file. To see how it works first, press one of the sample buttons.
+1. Have your sales in a spreadsheet with one column of dates and one or more columns of numbers. One row per day, week or month.
+2. Open https://ragnar-lothbrok.github.io/beatnaive/ and choose the file: an Excel workbook (.xlsx) or a CSV file. Or copy the cells, open "Or paste cells copied from a spreadsheet" and paste them in. To see how it works first, press one of the sample buttons.
 3. Answer the questions it asks, if any. It asks when a date such as 03/04/2026 could be 3 April or 4 March, and when some days have no number: does an empty day mean you sold nothing, or that the number is not known?
 4. Read the sentence at the top of the forecast. It tells you which method to trust and why.
-5. Look at "How much you may need". It turns the forecast into a range for the next few weeks, and takes off what you already have in hand if you type that in.
-6. Press "Download the forecast (CSV)" to keep the numbers.
+5. Look at "How much you may need". It turns the forecast into a range for the next few weeks, and takes off what you already have in hand if you type that in. It then says when that stock may run out. Type how long an order takes to arrive and it says whether the stock lasts until then.
+6. If "Unusual points" lists a month when the shop was shut, or some other one-off, press "Leave out" next to it. The forecast is made again without it.
+7. Press "Download the forecast (CSV)" to keep the numbers.
 
 Numbers written the Indian way (1,23,456) and with a rupee sign are read as they are.
 
@@ -206,12 +208,18 @@ On the page these are under "Columns and options". On the command line run `node
 | Forecast by | `--every daily\|weekly\|monthly` | Add days up into weeks (Monday to Sunday) or months | as in the file |
 | A date that appears twice | `--repeats sum\|mean\|last` | Add up, average or keep the last | sum |
 | Last period | `--last-period auto\|keep\|drop` | A period that is not over yet looks like a drop, so it is left out when it is clearly part-finished | auto |
+| Sheet | `--sheet NAME` | Which sheet of an Excel workbook to read | the first sheet that holds a table |
+| Leave out (next to an unusual point) | `--leave-out DATE` (repeatable) | Treat one past period as not known, for a one-off such as a closure. On the command line it applies to every series in the file | nothing left out |
 | How far ahead | `--steps N` | Periods to forecast. Testing is done at this distance | 14 days, 8 weeks or 3 months |
 | Season length | `--season N` | Periods in one repeat of the pattern; 1 for none | 7, 52 or 12 |
 | Range | `--range 80\|95` | Which range to show | 80 |
 | Most test points | `--tests N` | More is steadier but reaches further back | 40, or 5 times the steps ahead |
+| Already in hand | `--stock N` | Units in hand now. Adds when the stock may run out | not used |
+| Days, weeks or months an order takes to arrive | `--lead-time N` | Used with the stock in hand: says whether it lasts until an order placed now arrives, and how much it may fall short | not used |
 | | `--csv FILE` | Write the forecast as CSV | |
 | | `--json` | Print everything as JSON | |
+
+On the command line, use `-` in place of the file name to read CSV text or pasted cells from standard input.
 
 The CSV has one row per series and period: the forecast, the range, the running total and its range, the method and its settings, the season length, the number of test points, the average miss, MASE and the verdict. Text cells that a spreadsheet could run as a formula (starting with `=`, `+`, `-` or `@`) get a leading apostrophe.
 
@@ -243,6 +251,8 @@ src/load.js             from a table to evenly spaced series, and the questions 
 src/methods.js          the three simple methods and six models
 src/backtest.js         test points, the verdict, ranges, unusual points
 src/export.js           the CSV download
+src/xlsx.js             reading Excel workbooks (.xlsx)
+src/stock.js            when stock in hand may run out
 src/index.js            what the engine exports
 src/app.js, chart.js    page logic and the chart
 src/worker.js           runs the engine off the main thread
@@ -255,7 +265,7 @@ eval/                   made-up series with known answers, and the measured resu
 docs/                   the docs pages
 ```
 
-The engine (`src/csv.js` to `src/index.js`) does not touch the page or the file system, so it runs the same in a browser, a Web Worker and Node.
+The engine (everything in `src/` except the page files `app.js`, `chart.js` and `worker.js`) does not touch the page or the file system, so it runs the same in a browser, a Web Worker and Node.
 
 ## Measured results
 
@@ -287,16 +297,18 @@ The smoothing code is compared with `statsmodels` 0.15.0 and the slow-seller cod
 
 ## The tests
 
-`npm test` runs 47 tests with Node's own test runner, in about a second. They cover:
+`npm test` runs 63 tests with Node's own test runner, in about a second. They cover:
 
 - the reference values above;
 - no look-ahead: every method is only ever handed values from before its test point, and changing later values changes no earlier result;
+- Excel workbooks: a file written by another program (`test/fixtures/shop.xlsx`, made by `reference/make_workbook.py`), date cells, shared and inline text, formulas, workbooks counted from 1904, sheets chosen by name, and damaged, locked, old-format and oversized files;
+- pasted cells, leaving out a period, and the run-out estimate, including the case with too little history for a range;
 - reading files: quotes, semicolons, Indian and western grouping, currency signs, decimal commas, twelve date layouts, ambiguous date order, weekly and monthly detection, gaps, repeated dates, leap years, a part-finished last period, long and wide tables, files with no header;
 - short history, all zeros, a constant series, one huge outlier, missing values and several products;
 - noise, a random walk and a seasonal random walk keep the simple method; a known seasonal pattern is found;
 - ranges are withheld when there are too few misses;
 - the CSV export defuses formulas;
-- the command line tool on every sample;
+- the command line tool on every sample, on a workbook and on standard input;
 - the page's content security policy, and that the code uses no browser storage;
 - the docs: every exported function, command line option, method and CSV column is documented, and nothing is documented that does not exist.
 
@@ -311,6 +323,9 @@ The page reads the file with the browser's own file reader and does the work in 
 ## Limits
 
 - Daily, weekly and monthly data only. No hourly, quarterly or yearly data.
+- Excel: `.xlsx` only. Old `.xls` files and workbooks with a password are refused with a message. Formula cells use the result stored in the file. Tested with workbooks written by openpyxl and by hand; files saved by Excel, Numbers or Google Sheets themselves were not tried.
+- Leaving a period out is for one-offs. It does not teach the tool about festivals that come every year on a different date.
+- The run-out estimate looks no further than the forecast. Forecast further ahead to see further.
 - One seasonal pattern at a time. Daily data gets a weekly pattern; a yearly pattern on top of it is not modelled.
 - Weekly data uses 52 weeks as a year, so "the same week last year" drifts by a day or two each year. Festivals that move between weeks or months (Diwali, Eid, Easter) are not followed.
 - No outside information: no prices, promotions, weather or holidays.
@@ -319,6 +334,20 @@ The page reads the file with the browser's own file reader and does the work in 
 - Ranges assume the future misses look like the past ones. See "Where it does badly".
 - Tested in Chrome. It should work in current Firefox and Safari, which support the same features, but that was not checked.
 - The page and messages are in English only.
+
+## Decisions made for the owner to confirm
+
+These were choices with more than one reasonable answer. Each took the cautious side and is easy to overturn.
+
+1. **Excel files are read by a small reader written for this project, not by a bundled library.** This keeps the project free of dependencies and of other people's licences. The cost is a narrower reader: `.xlsx` only, no old `.xls`, no password-protected files, and it was tested with workbooks written by openpyxl and by hand, not with files saved by Excel, Numbers or Google Sheets themselves.
+2. **When a workbook has several sheets, the first sheet that holds a table is read**, and the others are named so you can switch. The alternative was to stop and ask every time.
+3. **A formula cell uses the result stored in the file.** Formulas are never worked out again. A workbook saved by a program that stores no results gives empty cells there.
+4. **Marking festivals was not built as such.** What was built is the part that stands on its own: leaving out a one-off past period by hand. There is no built-in festival list, coming festival periods are not adjusted, and a moving festival is still not followed.
+5. **A period is left out only when you ask.** The tool lists unusual points but never leaves one out on its own, and every period left out is listed with a "Put back" button and in the notes of the result.
+6. **On the command line `--leave-out` applies to every series in the file.** On the page it applies to the one series you were looking at.
+7. **The run-out estimate is worded as an estimate.** It says stock "may run out around" a period and "should last", gives the early and late case from the same range as the forecast, and never says how much to order or when. The existing line still applies: delivery time and how much risk of running out you accept are for you to judge.
+8. **Lead time is counted in whole periods of the forecast** (days for daily data, weeks for weekly, months for monthly), and an order is taken to arrive at the end of that many periods.
+9. **The same stock figure is used for every series** when `--stock` is given for a file with several products. The page keeps one figure for the series on screen.
 
 ## Contributing
 

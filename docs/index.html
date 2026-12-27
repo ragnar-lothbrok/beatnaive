@@ -21,7 +21,7 @@
 </div></nav>
 <main>
 <h1>Is your forecast better than repeating the past?</h1>
-<p class="lead">beatnaive forecasts sales, or any other numbers, from a CSV file. Before it shows a forecast it tests every method on your own history and tells you plainly whether any of them beats what you could do with no tool at all.</p>
+<p class="lead">beatnaive forecasts sales, or any other numbers, from a CSV or Excel file. Before it shows a forecast it tests every method on your own history and tells you plainly whether any of them beats what you could do with no tool at all.</p>
 <p>It runs in the browser. The file is read on your device and is never uploaded.</p>
 <p><a class="button" href="../">Open the tool</a> <a href="https://github.com/ragnar-lothbrok/beatnaive">Source on GitHub</a></p>
 
@@ -43,14 +43,14 @@
 
 <h2 id="features">Main features</h2>
 <ul class="cards">
-  <li><b>Reads real spreadsheets</b>Commas, semicolons or tabs; Indian (1,23,456) and western grouping; currency signs; decimal commas; many date layouts.</li>
+  <li><b>Reads real spreadsheets</b>CSV files, Excel workbooks (.xlsx) and cells pasted straight from a spreadsheet. Commas, semicolons or tabs; Indian (1,23,456) and western grouping; currency signs; decimal commas; many date layouts.</li>
   <li><b>Asks, never guesses</b>When 03/04/2026 could be read two ways, or when some periods have no number, it asks you what is meant.</li>
   <li><b>Three simple methods to beat</b>Last value, same period last season, and the average of all history.</li>
   <li><b>Six models</b>Simple, trend and fading-trend smoothing, two kinds of seasonal smoothing, and one method for slow sellers.</li>
   <li><b>Honest testing</b>Each method forecasts from many points in the past, seeing only the numbers before that point.</li>
   <li><b>Ranges from real misses</b>The range comes from how far the method missed in testing, and the tool reports how often such ranges held.</li>
-  <li><b>Unusual points</b>Past numbers far from what was expected are listed as worth a look. Nothing is removed or corrected.</li>
-  <li><b>How much you may need</b>A range for the total over the coming periods, less the stock you already have.</li>
+  <li><b>Unusual points</b>Past numbers far from what was expected are listed as worth a look. Nothing is removed or corrected unless you press "Leave out" for a one-off, such as a closure.</li>
+  <li><b>How much you may need</b>A range for the total over the coming periods, less the stock you already have, with when that stock may run out and whether it lasts until an order arrives.</li>
   <li><b>CSV download</b>The forecast with its method, settings and test results, safe to open in a spreadsheet.</li>
   <li><b>Several products at once</b>One row per date and product is understood; each product gets its own verdict.</li>
   <li><b>Private</b>No upload, no cookies, no saved data. A content security policy blocks requests to any other site.</li>
@@ -85,7 +85,7 @@ cd beatnaive</code></pre></li>
 
 <h2 id="parts">How the parts fit</h2>
 <ol class="flow">
-  <li><b>Read</b>CSV text becomes a table of headers and rows.</li>
+  <li><b>Read</b>CSV text, pasted cells or a workbook sheet becomes a table of headers and rows.</li>
   <li><b>Build series</b>Dates and numbers become evenly spaced series. Open questions are returned, not decided.</li>
   <li><b>Test</b>Every method forecasts from past points, using settings chosen only from earlier numbers.</li>
   <li><b>Decide</b>A model is used only when it clearly beats the best simple method.</li>
@@ -96,9 +96,11 @@ cd beatnaive</code></pre></li>
 <div class="scroll"><table>
   <thead><tr><th>Part</th><th>Files</th><th>What it does</th></tr></thead>
   <tbody>
-    <tr><td>Reading</td><td><code>src/csv.js</code>, <code>src/dates.js</code>, <code>src/load.js</code></td><td>CSV text, numbers, dates, spacing, gaps and questions</td></tr>
+    <tr><td>Reading</td><td><code>src/csv.js</code>, <code>src/dates.js</code>, <code>src/load.js</code></td><td>CSV text, numbers, dates, spacing, gaps, periods left out and questions</td></tr>
     <tr><td>Methods</td><td><code>src/methods.js</code></td><td>The three simple methods and six models</td></tr>
     <tr><td>Testing</td><td><code>src/backtest.js</code></td><td>Test points, the verdict, ranges and unusual points</td></tr>
+    <tr><td>Excel</td><td><code>src/xlsx.js</code></td><td>Reading .xlsx workbooks</td></tr>
+    <tr><td>Stock</td><td><code>src/stock.js</code></td><td>When stock in hand may run out</td></tr>
     <tr><td>Export</td><td><code>src/export.js</code></td><td>The CSV download</td></tr>
     <tr><td>Page</td><td><code>index.html</code>, <code>src/app.js</code>, <code>src/chart.js</code>, <code>src/worker.js</code></td><td>The browser tool</td></tr>
     <tr><td>Command line</td><td><code>bin/beatnaive.js</code></td><td>The same engine from a terminal</td></tr>
@@ -117,6 +119,7 @@ cd beatnaive</code></pre></li>
 <h2 id="limits">What it does not do</h2>
 <ul>
   <li>Daily, weekly and monthly data only.</li>
+  <li>Excel workbooks must be .xlsx with no password. Old .xls files are refused with a message.</li>
   <li>One seasonal pattern at a time, and no moving festivals.</li>
   <li>No outside information: no prices, promotions, weather or holidays.</li>
   <li>A forecast is an estimate from past numbers. It is not financial or business advice.</li>

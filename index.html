@@ -5,25 +5,31 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="description" content="Forecast sales from a CSV in your browser, and find out honestly whether the forecast is better than repeating the past.">
+<meta name="description" content="Forecast sales from a CSV or Excel file in your browser, and find out honestly whether the forecast is better than repeating the past.">
 <title>beatnaive: is your forecast better than repeating the past?</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
   <h1>beatnaive</h1>
-  <p class="lead">Forecast sales or any other numbers from a CSV file, and find out whether the forecast is really better than repeating the past.</p>
+  <p class="lead">Forecast sales or any other numbers from a CSV or Excel file, and find out whether the forecast is really better than repeating the past.</p>
   <p class="quiet">Your file is read inside this browser tab. Nothing is uploaded and nothing is saved. A forecast is an estimate from past numbers, not advice.</p>
 </header>
 <main>
   <section id="load" aria-labelledby="load-title">
     <h2 id="load-title">1. Choose a file</h2>
-    <p>A CSV with a date column and one or more number columns, or one row per date and product. Daily, weekly or monthly.</p>
+    <p>A CSV or Excel (.xlsx) file with a date column and one or more number columns, or one row per date and product. Daily, weekly or monthly.</p>
     <div id="drop">
-      <label class="button" for="file">Choose a CSV file</label>
-      <input id="file" type="file" accept=".csv,.tsv,.txt,text/csv,text/plain">
+      <label class="button" for="file">Choose a CSV or Excel file</label>
+      <input id="file" type="file" accept=".csv,.tsv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
       <span class="quiet">or drop it here</span>
     </div>
+    <details id="paste-box">
+      <summary>Or paste cells copied from a spreadsheet</summary>
+      <label for="paste">Select the cells in your spreadsheet, headings included, copy them, and paste them here.</label>
+      <textarea id="paste" rows="6" spellcheck="false" autocomplete="off"></textarea>
+      <button type="button" id="use-paste">Use these numbers</button>
+    </details>
     <p class="quiet" id="samples">Or try a made-up sample: </p>
   </section>
   <p id="error" role="alert" hidden></p>
