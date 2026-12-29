@@ -22,6 +22,7 @@ A forecast is an estimate made from past numbers. It is not financial or busines
 
 - [What it does](#what-it-does)
 - [Quick start for a shop owner](#quick-start-for-a-shop-owner)
+- [Architecture and design](#architecture-and-design)
 - [Run it locally](#run-it-locally)
 - [A worked example](#a-worked-example)
 - [The methods](#the-methods)
@@ -66,6 +67,294 @@ Everything here is real and runs on your device. There are no stand-ins, no demo
 7. Press "Download the forecast (CSV)" to keep the numbers.
 
 Numbers written the Indian way (1,23,456) and with a rupee sign are read as they are.
+
+## Architecture and design
+
+### Architecture diagram
+
+There is no server and no database. The page is a set of static files; once the browser has them, everything happens inside the tab. The command line tool runs the same engine in Node.
+
+```mermaid
+flowchart TB
+  subgraph Outside["Outside the browser"]
+    Pages["GitHub Pages: static files only"]
+  end
+
+  subgraph Tab["One browser tab on your device"]
+    Input["Your CSV or Excel file, or pasted cells"]
+    Page["Page: index.html, app.js, chart.js"]
+    Worker["Web Worker: worker.js"]
+    EngineB["Engine: read, build series, test, forecast"]
+    Download["Forecast CSV saved by you"]
+    Input -->|"read by the browser's file reader"| Page
+    Page -->|"file text or bytes, and the options"| Worker
+    Worker -->|"calls"| EngineB
+    Worker -->|"questions, progress, results"| Page
+    Page -->|"number format, run-out estimate, CSV text"| EngineB
+    Page -->|"download"| Download
+  end
+
+  Pages -->|"page, scripts, styles, sample files"| Page
+
+  subgraph Terminal["Your own computer, in a terminal"]
+    CLI["Command line tool: bin/beatnaive.js"]
+    EngineN["The same engine, in Node"]
+    Serve["Local server for the page: bin/serve.js"]
+    Disk["Files on disk: input file, optional CSV out"]
+    CLI -->|"calls"| EngineN
+    Disk -->|"reads"| CLI
+    CLI -->|"writes the CSV when asked"| Disk
+  end
+
+  Serve -->|"same static files, on 127.0.0.1"| Page
+```
+
+The only arrow into the tab from outside carries the page's own files and the made-up samples. No arrow leaves the tab: the file you load is never sent anywhere, and nothing is saved in the browser.
+
+| Part | What it does | Where the code is |
+|---|---|---|
+| Page | Takes the file, drop or paste, asks the open questions, shows the verdict, chart, tables and stock view, and makes the download | `index.html`, `style.css`, `src/app.js`, `src/chart.js` |
+| Web Worker | Runs the reading and testing off the main thread so the page stays responsive; sends back questions, progress and results | `src/worker.js` |
+| Engine: reading | CSV text, numbers, dates, Excel workbooks; turns a table into evenly spaced series and returns questions it will not answer itself | `src/csv.js`, `src/dates.js`, `src/xlsx.js`, `src/load.js` |
+| Engine: methods | The three simple methods and the six models | `src/methods.js` |
+| Engine: testing | Test points in the past, the verdict, ranges from past misses, unusual points | `src/backtest.js` |
+| Engine: after the forecast | The run-out estimate and the CSV export | `src/stock.js`, `src/export.js` |
+| Engine entry point | The one file that lists what the engine exports | `src/index.js` |
+| Command line tool | The same flow from a terminal: text report, JSON or CSV | `bin/beatnaive.js` |
+| Local server | Serves the page on 127.0.0.1 for local use, because a browser will not start a worker from a file opened directly | `bin/serve.js` |
+| GitHub Pages | Hosts the static files of the page, the samples and the docs pages. It runs no code of this project | repository root, `samples/`, `docs/` |
+| Tests and checks | Tests, numbers from other software, measurements on made-up series, run on GitHub Actions for Node 20, 22 and 24 | `test/`, `reference/`, `eval/`, `.github/workflows/ci.yml` |
+
+### Main flows
+
+**From a file to a forecast, on the page.** A question stops the flow until you answer it; nothing is guessed.
+
+```mermaid
+sequenceDiagram
+  actor You
+  participant Page as Page (app.js)
+  participant Worker as Web Worker (worker.js)
+  participant Engine as Engine (src)
+
+  You->>Page: choose a file, drop it, or paste cells
+  Page->>Worker: text or bytes, load options, run options
+  Worker->>Engine: readTable, or readWorkbook then tableFromRows
+  Worker->>Engine: buildSeries(table, load options)
+  Engine-->>Worker: series, questions, notes, what was found
+  alt a question is open (date order, or what a gap means)
+    Worker-->>Page: questions and what was found, no results
+    Page-->>You: shows the question
+    You->>Page: answers it
+    Page->>Worker: the same file with the answer added
+  else nothing to ask
+    loop each series, at most the 60 largest
+      Worker-->>Page: progress line
+      Worker->>Engine: analyse(series, run options)
+      Engine-->>Worker: verdict, forecast, ranges, unusual points
+    end
+    Worker-->>Page: all results
+    Page-->>You: verdict, chart, tables, stock view
+  end
+  You->>Page: Download the forecast
+  Page->>Engine: toCSV(results)
+  Page-->>You: a CSV file made inside the tab
+```
+
+**How one series gets its verdict, inside `analyse`.** Each method only ever sees the numbers before its test point.
+
+```mermaid
+sequenceDiagram
+  participant A as analyse (backtest.js)
+  participant M as Methods (methods.js)
+
+  A->>A: pick the test points, the last 40 that fit by default
+  loop each test point
+    A->>A: cut the series off just before the point
+    loop each of the 9 methods that can run on that much history
+      A->>M: fit on the earlier numbers only
+      M-->>A: forecast for the steps ahead
+      A->>A: record the miss against what happened
+    end
+  end
+  A->>A: baseline to beat is the best of the 3 simple methods
+  A->>A: a model wins only with 8 or more test points, a miss 5% smaller, and a gap larger than chance
+  A->>M: fit the chosen method on all the numbers
+  M-->>A: the forecast
+  A->>A: ranges from that method's own past misses, per step ahead
+  A->>A: check how often such ranges held on earlier test points
+  A->>A: list past numbers far from what was expected
+```
+
+### Data model
+
+There is no database. These are the structures the code builds in memory and passes from one step to the next.
+
+```mermaid
+classDiagram
+  class Workbook {
+    list names
+    string name
+    list rows
+  }
+  class Table {
+    list headers
+    list rows
+    boolean unclosedQuote
+  }
+  class Loaded {
+    list series
+    list preview
+    list questions
+    list notes
+    object columns
+    object settings
+    boolean indian
+  }
+  class Question {
+    string kind
+    string text
+  }
+  class Series {
+    string name
+    string every
+    number start
+    number anchor
+    list values
+    object issues
+  }
+  class Issues {
+    number gaps
+    number repeats
+    number zeros
+    string partial
+    object droppedLast
+    list leftOut
+  }
+  class Result {
+    string chosen
+    string reference
+    number tests
+    number season
+    number horizon
+    number offset
+    number n
+    object settings
+    list notes
+  }
+  class Verdict {
+    string kind
+    string headline
+    string detail
+  }
+  class MethodRow {
+    string id
+    string name
+    string kind
+    number tests
+    number miss
+    number mase
+    number vsReference
+    string result
+  }
+  class ForecastStep {
+    number step
+    number value
+    number low
+    number high
+  }
+  class Total {
+    number steps
+    number value
+    number low
+    number high
+  }
+  class Range {
+    number level
+    number wanted
+    number have
+    number need
+    number coverage
+    number checked
+    string reason
+  }
+  class Unusual {
+    number index
+    number value
+    number expected
+    number times
+  }
+  class RunOut {
+    number stock
+    number likely
+    number early
+    number late
+    string beforeDelivery
+    object short
+    list text
+  }
+  class Method {
+    string id
+    string kind
+    string name
+    string about
+    why(y, m)
+    fit(y, m)
+  }
+
+  Workbook ..> Table : tableFromRows
+  Table ..> Loaded : buildSeries
+  Loaded "1" *-- "0..*" Question : questions
+  Loaded "1" *-- "0..*" Series : series
+  Series "1" *-- "1" Issues : issues
+  Series ..> Result : analyse
+  Result "1" *-- "1" Verdict : verdict
+  Result "1" *-- "3..9" MethodRow : methods
+  Result "1" *-- "0..*" ForecastStep : forecast
+  Result "1" *-- "0..*" Total : totals
+  Result "1" *-- "0..1" Range : range
+  Result "1" *-- "0..*" Unusual : unusual
+  MethodRow ..> Method : one row per method
+  Result ..> RunOut : runOut
+```
+
+- **Series** is the centre of it: a name, a spacing (`daily`, `weekly` or `monthly`) and an array of numbers where `null` means not known. `start` and `anchor` place the first value on the calendar. Dates are whole day numbers counted from 1 January 1970, so time zones cannot move them.
+- **Loaded** holds either questions or series, never both: while a question is open, `series` is empty.
+- **Result** is one series tested and forecast. `forecast` and `totals` have one entry per step ahead; their `low` and `high` are `null` when no range can be shown.
+- Every field is described in the [engine API](https://ragnar-lothbrok.github.io/beatnaive/docs/api.html) page.
+
+**Where state is kept.** In memory only, and only while the tab is open or the command runs.
+
+| Place | Used? |
+|---|---|
+| Memory of the tab or the Node process | Yes. The file, the answers to questions, the options and the results live here until the tab closes or the command ends |
+| Cookies, local storage, any other browser storage | No. A test fails if the code names any of them |
+| The address bar | No. Options are not written into the URL |
+| A server or database | No. There is none |
+| Files | Read only on request: the file you choose. Written only on request: the download on the page, `--csv FILE` on the command line |
+
+**File formats read and written.**
+
+| Direction | Format | Details |
+|---|---|---|
+| Read | CSV text | Comma, semicolon, tab or `\|` separated; also cells pasted from a spreadsheet |
+| Read | Excel workbook (`.xlsx`) | One sheet at a time; date cells as dates, formula cells by their stored result |
+| Written | Forecast CSV | One row per series and future period, 16 columns, formula-safe text cells |
+| Written | JSON | Command line only, with `--json` |
+
+The exact layouts are on the [file formats](https://ragnar-lothbrok.github.io/beatnaive/docs/file-format.html) page.
+
+### Design decisions
+
+1. **Everything runs on the user's device.** Sales figures are private, so there is no server to send them to. A content security policy of `default-src 'none'` with `connect-src 'self'` blocks any request to another site.
+2. **Nothing is saved in the browser.** All pages under one GitHub Pages address share storage, and a shop's numbers should not outlive the tab.
+3. **No dependencies and no build step.** The code that makes the forecast is short enough to read, there is no supply chain to trust, and the files on GitHub Pages are the files in the repository.
+4. **The engine is separate from the page.** It touches neither the page nor the file system, so the same code runs in the worker, in Node and in the tests, and the command line tool gives the same numbers as the page.
+5. **The work is done in a Web Worker.** Testing nine methods at 40 or more points on up to 60 series would freeze the page if it ran on the main thread. A newer request ends the unfinished one.
+6. **Questions are returned, not answered.** Which way round a date is, and whether an empty period means zero, change the forecast, so the loader hands them back and gives no series until they are answered.
+7. **A forecast has to beat something simple.** The headline compares every model with the best of three methods anyone could apply by hand, and a model is used only when it is clearly better, so the tool can say "use last year".
+8. **Ranges come from past misses, not from a formula.** They need no assumption about the shape of the errors, they can be checked on earlier test points, and they are withheld when there are too few misses to build them.
+9. **Methods are plain code checked against other software.** Classic smoothing recursions fit in about 250 lines and can be compared number by number with `statsmodels` and `statsforecast`, which a larger model could not.
+10. **Dates are whole day numbers and missing values stay `null`.** Day numbers avoid time zone and clock-change slips; `null` keeps "not known" apart from zero all the way through.
 
 ## Run it locally
 
