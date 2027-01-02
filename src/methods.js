@@ -133,6 +133,62 @@ function search(names, score) {
   return best;
 }
 
+// ---- two patterns at once: a smooth long wave on top of the short season ----
+
+/** The longer cycle that sits on top of a season of `m` periods: a year for days and weeks, a week for hours. */
+export const LONG_CYCLE = { 7: 365.25, 52: 365.25 / 7, 24: 168 };
+const WAVES = [1, 2, 3, 5, 8];
+
+/** Solves A x = b for a symmetric positive definite A, or returns null. */
+function solve(A, b) {
+  const n = b.length, L = Array.from({ length: n }, () => new Float64Array(n)), x = [...b];
+  for (let i = 0; i < n; i++) for (let j = 0; j <= i; j++) {
+    let s = A[i][j];
+    for (let k = 0; k < j; k++) s -= L[i][k] * L[j][k];
+    if (i === j) { if (!(s > 1e-9 * (A[i][i] + 1e-12))) return null; L[i][i] = Math.sqrt(s); } else L[i][j] = s / L[j][j];
+  }
+  for (let i = 0; i < n; i++) { for (let k = 0; k < i; k++) x[i] -= L[i][k] * x[k]; x[i] /= L[i][i]; }
+  for (let i = n - 1; i >= 0; i--) { for (let k = i + 1; k < n; k++) x[i] -= L[k][i] * x[k]; x[i] /= L[i][i]; }
+  return x;
+}
+
+/**
+ * Least squares on a level for each place in the short season, a straight trend, and `waves` pairs of sine and cosine
+ * with the long cycle `long`. With waves = null the number of pairs is chosen by the corrected Akaike criterion.
+ * (Harmonic regression, as in Hyndman and Athanasopoulos, Forecasting: Principles and Practice, chapters 7 and 12.)
+ */
+export function harmonic(y, m, long, waves = null) {
+  const places = m === 52 ? 1 : m, n = y.length, most = waves ?? WAVES.at(-1), size = places + 1 + 2 * most;
+  const row = t => {
+    const x = new Float64Array(size);
+    x[t % places] = 1; x[places] = t / n;
+    for (let k = 1; k <= most; k++) { const a = (2 * Math.PI * k * t) / long; x[places + 2 * k - 1] = Math.sin(a); x[places + 2 * k] = Math.cos(a); }
+    return x;
+  };
+  const A = Array.from({ length: size }, () => new Float64Array(size)), b = new Float64Array(size);
+  let seen = 0, squares = 0;
+  for (let t = 0; t < n; t++) {
+    if (!present(y[t])) continue;
+    const x = row(t); seen++; squares += y[t] ** 2;
+    for (let i = 0; i < size; i++) if (x[i] !== 0) { b[i] += x[i] * y[t]; for (let j = 0; j <= i; j++) A[i][j] += x[i] * x[j]; }
+  }
+  let best = null;
+  for (const w of waves ? [waves] : WAVES) {
+    const p = places + 1 + 2 * w;
+    if (seen < p + 3) break;
+    const beta = solve(A, Array.from(b.slice(0, p)));
+    if (!beta) break;
+    let explained = 0;
+    for (let i = 0; i < p; i++) explained += beta[i] * b[i];
+    const sse = Math.max(1e-12 * squares + 1e-300, squares - explained);
+    const score = seen * Math.log(sse / seen) + 2 * p + (2 * p * (p + 1)) / (seen - p - 1);
+    if (!best || score < best.score) best = { score, beta, waves: w };
+  }
+  if (!best) return null;
+  const at = t => { const x = row(t); let s = 0; for (let i = 0; i < best.beta.length; i++) s += best.beta[i] * x[i]; return s; };
+  return { at, waves: best.waves };
+}
+
 const round = v => Math.round(v * 1000) / 1000;
 const settingsOf = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, round(v)]));
 
@@ -215,6 +271,20 @@ export const METHODS = [
     why: (y, m) => (m < 2 ? 'no season to learn' : y.length < 2 * m ? `needs ${2 * m} periods of history (two seasons)`
       : y.some(v => present(v) && v <= 0) ? 'needs every number to be above zero' : null),
     fit: (y, m) => fitSmoothing(y, m, 'mul', true, false),
+  },
+  {
+    id: 'waves', kind: 'model', name: 'Two patterns at once',
+    about: 'A yearly wave on top of the weekly pattern for days, a true year of 365.25 days for weeks, or a weekly wave on top of the daily pattern for hours.',
+    why: (y, m) => (!LONG_CYCLE[m] ? 'only for hourly, daily and weekly data' : y.length < 2 * LONG_CYCLE[m] ? `needs ${Math.ceil(2 * LONG_CYCLE[m])} periods of history (two full ${m === 24 ? 'weeks' : 'years'})` : null),
+    fit(y, m) {
+      const shape = harmonic(y, m, LONG_CYCLE[m]);
+      if (!shape) return null;
+      const base = y.map((_, t) => shape.at(t));
+      // What the shape leaves over is followed with simple smoothing, so a change of level is picked up.
+      const rest = fitSmoothing(y.map((v, t) => (present(v) ? v - base[t] : null)), 1, null, false, false);
+      if (!rest) return null;
+      return { fitted: base.map((v, t) => v + rest.fitted[t]), forecast: h => rest.forecast(h).map((v, k) => v + shape.at(y.length + k)), settings: { ...rest.settings, waves: shape.waves } };
+    },
   },
   {
     id: 'tsb', kind: 'model', name: 'Slow seller (TSB)',

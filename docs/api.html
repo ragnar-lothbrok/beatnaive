@@ -76,7 +76,7 @@ console.log(result.forecast); // [{ step, value, low, high }, ...]</code></pre>
 
 <div class="fn">
 <h3 id="api-readWorkbook"><code>readWorkbook(bytes, options)</code></h3>
-<p>Reads one sheet of an Excel workbook (.xlsx). <code>bytes</code> is a <code>Uint8Array</code> or <code>ArrayBuffer</code>. Returns a promise of <code>{ names, name, rows }</code>: every sheet name, the name of the sheet that was read, and its rows as arrays of cell text. Date cells come out as <code>2026-04-03</code> and number cells as plain digits.</p>
+<p>Reads one sheet of a workbook: .xlsx, .xls (Excel 97 to 2003) or .ods. <code>bytes</code> is a <code>Uint8Array</code> or <code>ArrayBuffer</code>. Returns a promise of <code>{ names, name, rows }</code>: every sheet name, the name of the sheet that was read, and its rows as arrays of cell text. Date cells come out as <code>2026-04-03</code> and number cells as plain digits.</p>
 <p>The one option is <code>sheet</code>, a sheet name. Without it the first sheet with at least two rows is read. Rejects with a plain sentence for an old .xls file, a workbook with a password, a damaged file, a sheet name that does not exist, or a part that unpacks to more than 200 MB.</p>
 <pre><code>import { readWorkbook, tableFromRows, buildSeries } from './src/index.js';
 import { readFileSync } from 'node:fs';
@@ -105,7 +105,7 @@ const { series } = buildSeries(tableFromRows(book.rows), {});</code></pre>
     <tr><td><code>values</code></td><td>array of number column names</td><td>guessed</td></tr>
     <tr><td><code>product</code></td><td>name of the product column, or <code>null</code> for none</td><td>guessed</td></tr>
     <tr><td><code>dateOrder</code></td><td><code>'dmy'</code> or <code>'mdy'</code></td><td>from the file; asked if unclear</td></tr>
-    <tr><td><code>every</code></td><td><code>'auto'</code>, <code>'daily'</code>, <code>'weekly'</code>, <code>'monthly'</code></td><td><code>'auto'</code></td></tr>
+    <tr><td><code>every</code></td><td><code>'auto'</code> or one of <a href="#api-SPACINGS"><code>SPACINGS</code></a></td><td><code>'auto'</code></td></tr>
     <tr><td><code>gap</code></td><td><code>'zero'</code> or <code>'missing'</code></td><td>asked if there are gaps</td></tr>
     <tr><td><code>repeats</code></td><td><code>'sum'</code>, <code>'mean'</code>, <code>'last'</code></td><td><code>'sum'</code></td></tr>
     <tr><td><code>lastPeriod</code></td><td><code>'auto'</code>, <code>'keep'</code>, <code>'drop'</code></td><td><code>'auto'</code></td></tr>
@@ -118,8 +118,8 @@ const { series } = buildSeries(tableFromRows(book.rows), {});</code></pre>
   <thead><tr><th>Key</th><th>What it holds</th></tr></thead>
   <tbody>
     <tr><td><code>series</code></td><td>The series to forecast. Empty while <code>questions</code> is not empty.</td></tr>
-    <tr><td><code>questions</code></td><td>Open questions: <code>{ kind, text, ... }</code> with <code>kind</code> <code>'dateOrder'</code> (answer with the <code>dateOrder</code> option) or <code>'gap'</code> (answer with <code>gap</code>).</td></tr>
-    <tr><td><code>preview</code></td><td>Every series as read, including ones with no numbers, for showing what was found.</td></tr>
+    <tr><td><code>questions</code></td><td>Open questions: <code>{ kind, text, ... }</code> with <code>kind</code> <code>'dateOrder'</code> (answer with the <code>dateOrder</code> option; <code>readings</code> holds the example date read both ways) or <code>'gap'</code> (answer with <code>gap</code>).</td></tr>
+    <tr><td><code>preview</code></td><td>Every series as read, including ones with no numbers, for showing what was found. Empty while the date order is an open question; <code>settings</code> is <code>null</code> then.</td></tr>
     <tr><td><code>notes</code></td><td>Things noticed while reading, as sentences.</td></tr>
     <tr><td><code>columns</code></td><td><code>{ date, values, product }</code> as used.</td></tr>
     <tr><td><code>settings</code></td><td><code>{ dateOrder, native, every, gap, repeats, lastPeriod, leaveOut }</code> as used. <code>native</code> is the spacing found in the file.</td></tr>
@@ -127,17 +127,32 @@ const { series } = buildSeries(tableFromRows(book.rows), {});</code></pre>
   </tbody>
 </table></div>
 <p>One series is <code>{ name, every, start, values, anchor, issues }</code>. <code>start</code> is the period number of the first value, <code>anchor</code> the day weekly periods are counted from; pass both to <a href="#api-labelOf"><code>labelOf</code></a> through the series. <code>issues</code> holds <code>gaps</code>, <code>gapExamples</code>, <code>repeats</code>, <code>copies</code>, <code>zeros</code>, <code>partial</code>, <code>looksLow</code>, <code>droppedLast</code>, <code>droppedFirst</code>, <code>incomplete</code> and <code>leftOut</code>, a list of <code>{ index, label, value }</code> for each period left out on request.</p>
-<p>Throws with a plain sentence when a named column does not exist, no dates can be read, the dates are not daily, weekly or monthly, or a period to leave out is not a date.</p>
+<p>Throws with a plain sentence when a named column does not exist, no dates can be read, the dates are not evenly spaced, or a period to leave out is not a date.</p>
 </div>
 
 <div class="fn">
-<h3 id="api-detectSpacing"><code>detectSpacing(days)</code></h3>
-<p>Takes an array of day numbers and returns <code>'daily'</code>, <code>'weekly'</code>, <code>'monthly'</code>, or <code>null</code> when none fits.</p>
+<h3 id="api-detectSpacing"><code>detectSpacing(days, times)</code></h3>
+<p>Takes an array of day numbers and returns one of <a href="#api-SPACINGS"><code>SPACINGS</code></a>, or <code>null</code> when none fits. <code>times</code>, the hour of each row or <code>null</code>, is needed only to find hourly data.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-SPACINGS"><code>SPACINGS</code></h3>
+<p>All the spacings from fine to coarse: <code>'hourly'</code>, <code>'daily'</code>, <code>'weekly'</code>, <code>'monthly'</code>, <code>'quarterly'</code>, <code>'yearly'</code>.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-COARSER"><code>COARSER</code></h3>
+<p>For each spacing, the ones it can be forecast by, itself included. Weeks can only stay weeks.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-UNITS"><code>UNITS</code></h3>
+<p>The words for one and for several periods of each spacing, such as <code>{ monthly: ['month', 'months'] }</code>.</p>
 </div>
 
 <div class="fn">
 <h3 id="api-labelOf"><code>labelOf(series, i)</code></h3>
-<p>The label of the period at position <code>i</code> of a series from <code>buildSeries</code>: <code>2025-01</code> for a month, <code>2025-01-06</code> for a day or the first day of a week. Positions past the end give future periods.</p>
+<p>The label of the period at position <code>i</code> of a series from <code>buildSeries</code>: <code>2025-01</code> for a month, <code>2025-01-06</code> for a day or the first day of a week, <code>2025-Q1</code> for a quarter, <code>2025</code> for a year, <code>2025-01-06 14:00</code> for an hour. Positions past the end give future periods.</p>
 </div>
 
 <h2 id="testing">Testing and forecasting</h2>
@@ -148,11 +163,13 @@ const { series } = buildSeries(tableFromRows(book.rows), {});</code></pre>
 <div class="scroll"><table>
   <thead><tr><th>Option</th><th>Meaning</th><th>Default</th></tr></thead>
   <tbody>
-    <tr><td><code>horizon</code></td><td>Periods to forecast. Testing is done at this distance.</td><td>14 daily, 8 weekly, 3 monthly</td></tr>
-    <tr><td><code>season</code></td><td>Periods in one season; 1 for none.</td><td>7 daily, 52 weekly, 12 monthly</td></tr>
+    <tr><td><code>horizon</code></td><td>Periods to forecast. Testing is done at this distance.</td><td>see <a href="#api-HORIZON"><code>HORIZON</code></a></td></tr>
+    <tr><td><code>season</code></td><td>Periods in one season; 1 for none.</td><td>see <a href="#api-SEASON"><code>SEASON</code></a></td></tr>
     <tr><td><code>tests</code></td><td>The most test points to use.</td><td>40, or 5 times the horizon</td></tr>
     <tr><td><code>level</code></td><td>The range wanted: <code>0.8</code> or <code>0.95</code>.</td><td><code>0.8</code></td></tr>
     <tr><td><code>methods</code></td><td>Array of model ids to try. The three simple methods are always tried.</td><td>all</td></tr>
+    <tr><td><code>events</code></td><td>Marked dates: an array of <code>{ name, dates, before, after }</code>, as in <a href="#api-readEvent"><code>readEvent</code></a>. The series then also needs <code>start</code> and <code>anchor</code>. Every method gets them.</td><td>none</td></tr>
+    <tr><td><code>dateOrder</code></td><td>How to read event dates such as 03/04/2026.</td><td><code>'dmy'</code></td></tr>
     <tr><td><code>keepPoints</code></td><td><code>true</code> to add each method's miss at every test point as <code>points</code>.</td><td><code>false</code></td></tr>
   </tbody>
 </table></div>
@@ -169,8 +186,11 @@ const { series } = buildSeries(tableFromRows(book.rows), {});</code></pre>
     <tr><td><code>methods</code></td><td>One row per method, described below.</td></tr>
     <tr><td><code>unusual</code></td><td>Past values worth a look: <code>{ index, value, expected, times }</code>, where <code>times</code> is how many typical gaps away the value was.</td></tr>
     <tr><td><code>settings</code></td><td>The settings the chosen method picked, such as <code>{ alpha, beta, gamma }</code>.</td></tr>
+    <tr><td><code>events</code></td><td>One entry per marked event: <code>{ name, past, effect, ahead, marked }</code>. <code>effect</code> is what it did when it fell wholly in one period, as a part of the ordinary number (<code>0.5</code> is half as much again), or <code>null</code> with no past date; <code>past</code> counts the past periods used; <code>ahead</code> lists the forecast steps it falls in.</td></tr>
+    <tr><td><code>eventTest</code></td><td>With events: the chosen method's average miss in testing as <code>{ miss, without, points }</code>, with and without them.</td></tr>
     <tr><td><code>notes</code></td><td>Sentences worth showing next to the forecast.</td></tr>
     <tr><td><code>tests</code></td><td>The number of test points.</td></tr>
+    <tr><td><code>measure</code></td><td>How methods were compared: <code>'average'</code>, or <code>'rms'</code> for a slow seller, where at least a quarter of the numbers are zero.</td></tr>
     <tr><td><code>name</code>, <code>every</code>, <code>season</code>, <code>horizon</code></td><td>As used.</td></tr>
     <tr><td><code>offset</code>, <code>n</code></td><td>Leading missing values are skipped: <code>offset</code> is how many, <code>n</code> the count of values used. The last value is at position <code>offset + n - 1</code>.</td></tr>
   </tbody>
@@ -181,7 +201,7 @@ const { series } = buildSeries(tableFromRows(book.rows), {});</code></pre>
   <tbody>
     <tr><td><code>id</code>, <code>name</code>, <code>kind</code>, <code>about</code></td><td>The method. <code>kind</code> is <code>'baseline'</code> or <code>'model'</code>.</td></tr>
     <tr><td><code>tests</code></td><td>Test points this method could be run on.</td></tr>
-    <tr><td><code>miss</code></td><td>Average miss in the series' own units.</td></tr>
+    <tr><td><code>miss</code></td><td>Average miss in the series' own units, or the root of the mean squared miss when <code>measure</code> is <code>'rms'</code>.</td></tr>
     <tr><td><code>mase</code></td><td>Miss divided by the miss of "same period last season" inside each test point's earlier data.</td></tr>
     <tr><td><code>vsReference</code>, <code>vsSeasonal</code></td><td>This method's miss divided by the reference's, or the seasonal baseline's, on shared test points. Below 1 is better.</td></tr>
     <tr><td><code>wins</code>, <code>shared</code></td><td>On how many shared test points it was closer than the reference.</td></tr>
@@ -206,6 +226,7 @@ const { series } = buildSeries(tableFromRows(book.rows), {});</code></pre>
     <tr><td><code>damped</code></td><td>Smoothing with fading trend</td><td>model</td><td>8 periods</td></tr>
     <tr><td><code>hw_add</code></td><td>Seasonal smoothing (adds)</td><td>model</td><td>two seasons</td></tr>
     <tr><td><code>hw_mul</code></td><td>Seasonal smoothing (multiplies)</td><td>model</td><td>two seasons, every number above zero</td></tr>
+    <tr><td><code>waves</code></td><td>Two patterns at once</td><td>model</td><td>731 days, 105 weeks or 336 hours</td></tr>
     <tr><td><code>tsb</code></td><td>Slow seller (TSB)</td><td>model</td><td>no negative numbers, and some zeros</td></tr>
   </tbody>
 </table></div>
@@ -222,8 +243,18 @@ const { series } = buildSeries(tableFromRows(book.rows), {});</code></pre>
 </div>
 
 <div class="fn">
+<h3 id="api-harmonic"><code>harmonic(y, m, long, waves)</code></h3>
+<p>The shape behind "Two patterns at once": least squares on a level for each place in a season of <code>m</code>, a straight trend, and pairs of sine and cosine waves with the longer cycle <code>long</code> (365.25 days, 52.18 weeks or 168 hours). <code>waves</code> is the number of pairs; left out, it is chosen by the corrected Akaike criterion. Returns <code>{ at(t), waves }</code>, or <code>null</code> with too little data.</p>
+</div>
+
+<div class="fn">
 <h3 id="api-rangeFrom"><code>rangeFrom(errors, level)</code></h3>
 <p>From an array of past misses (actual minus forecast), the low and high miss that mark a range of the given level: <code>{ low, high }</code>, or <code>null</code> when there are too few.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-rangeForTotal"><code>rangeForTotal(errors, level, steps)</code></h3>
+<p>The same for a total over <code>steps</code> periods, made wider because totals from neighbouring test points share most of their periods.</p>
 </div>
 
 <div class="fn">
@@ -238,12 +269,17 @@ const { series } = buildSeries(tableFromRows(book.rows), {});</code></pre>
 
 <div class="fn">
 <h3 id="api-SEASON"><code>SEASON</code></h3>
-<p>Default season lengths: <code>{ daily: 7, weekly: 52, monthly: 12 }</code>.</p>
+<p>Default season lengths: <code>{ hourly: 24, daily: 7, weekly: 52, monthly: 12, quarterly: 4, yearly: 1 }</code>.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-LAST_SEASON"><code>LAST_SEASON</code></h3>
+<p>What one season back is called in a sentence: <code>{ hourly: 'yesterday', daily: 'last week' }</code>. For the others it is last year.</p>
 </div>
 
 <div class="fn">
 <h3 id="api-HORIZON"><code>HORIZON</code></h3>
-<p>Default steps ahead: <code>{ daily: 14, weekly: 8, monthly: 3 }</code>.</p>
+<p>Default steps ahead: <code>{ hourly: 24, daily: 14, weekly: 8, monthly: 3, quarterly: 2, yearly: 1 }</code>.</p>
 </div>
 
 <div class="fn">
@@ -271,16 +307,48 @@ const { series } = buildSeries(tableFromRows(book.rows), {});</code></pre>
 </table></div>
 </div>
 
+<div class="fn">
+<h3 id="api-readStockList"><code>readStockList(table)</code></h3>
+<p>Reads a <a href="file-format.html#stock-list">stock list</a> from a table made by <code>readTable</code> or <code>tableFromRows</code>. Returns a <code>Map</code> of product name to <code>{ onHand, leadTime }</code>. Throws with a plain sentence when a column cannot be found, a product is listed twice or a number cannot be used.</p>
+</div>
+
+<h2 id="events">Festivals and other marked dates</h2>
+
+<div class="fn">
+<h3 id="api-readEvent"><code>readEvent(event, dateOrder)</code></h3>
+<p>Checks one event, <code>{ name, dates, before, after }</code>, and turns its dates into day numbers as <code>days</code>. <code>dates</code> is an array, or text split by commas, semicolons or new lines. <code>before</code> and <code>after</code> are the days around each date that belong to it, 0 to 60.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-eventShares"><code>eventShares(series, events, ahead)</code></h3>
+<p>How much of each event from <code>readEvent</code> falls in each period of a series and the <code>ahead</code> periods after it. In weekly and longer data an event of 8 days with 6 in October and 2 in November is 0.75 and 0.25. In hourly and daily data every period inside the event is 1.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-KNOWN_EVENTS"><code>KNOWN_EVENTS</code></h3>
+<p>Dates to start from, 2015 to 2030: <code>diwali</code>, <code>eid</code>, <code>easter</code> and <code>christmas</code>, each <code>{ name, dates, before }</code>. Diwali and Eid al-Fitr are for India, follow the moon and can differ by a day from place to place, so check them.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-easter"><code>easter(year)</code></h3>
+<p>Western Easter Sunday of a year, as a day number.</p>
+</div>
+
 <h2 id="export">Export</h2>
 
 <div class="fn">
 <h3 id="api-toCSV"><code>toCSV(pairs)</code></h3>
-<p>Takes an array of <code>[series, result]</code> pairs, with <code>series</code> from <code>buildSeries</code> and <code>result</code> from <code>analyse</code>, and returns the forecast as CSV text. The columns are listed under <a href="file-format.html#output">File formats</a>.</p>
+<p>Takes an array of <code>[series, result]</code> pairs, with <code>series</code> from <code>buildSeries</code> and <code>result</code> from <code>analyse</code>, and returns the forecast as CSV text. A third item, <code>{ onHand, leadTime }</code>, fills the stock columns for that series. The columns are listed under <a href="file-format.html#output">File formats</a>.</p>
 </div>
 
 <div class="fn">
-<h3 id="api-forecastRows"><code>forecastRows(series, result)</code></h3>
+<h3 id="api-forecastRows"><code>forecastRows(series, result, stock)</code></h3>
 <p>The same rows as objects, one per future period, keyed by column name.</p>
+</div>
+
+<div class="fn">
+<h3 id="api-summaryText"><code>summaryText(series, result, options)</code></h3>
+<p>The result as a few lines of plain text to paste into a message. Options: <code>format</code>, a function from a number to text, and <code>stock</code> as <code>{ onHand, leadTime }</code>.</p>
 </div>
 
 <div class="fn">
@@ -292,7 +360,7 @@ const { series } = buildSeries(tableFromRows(book.rows), {});</code></pre>
 
 <div class="fn">
 <h3 id="api-parseCSV"><code>parseCSV(input)</code></h3>
-<p>CSV text to <code>{ rows, delimiter, unclosedQuote }</code>. Finds the separator from the first lines, handles quoted cells and drops empty rows.</p>
+<p>CSV text to <code>{ rows, delimiter, unclosedQuote }</code>. Finds the separator that is on every one of the first lines, handles quoted cells and drops empty rows.</p>
 </div>
 
 <div class="fn">

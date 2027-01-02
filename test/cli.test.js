@@ -14,7 +14,7 @@ test('command line: the monthly sample gives a verdict, a range and a CSV file',
   const r = cli(join(root, 'samples/shop-monthly-sales.csv'), '--csv', file);
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /"Seasonal smoothing \(multiplies\)" beats repeating last year\./);
-  assert.match(r.stdout, /Over the next 3 months you may need between 8,60,477 and 9,87,285/);
+  assert.match(r.stdout, /Over the next 3 months you may need between 8,54,517 and 9,93,436/);
   assert.match(r.stdout, /Worth a look: 2023-04 was 1,16,350/);
   assert.match(r.stdout, /not advice/);
   const lines = readFileSync(file, 'utf8').trim().split('\r\n');
@@ -72,7 +72,7 @@ test('command line: reads an .xlsx workbook, names its sheets, and takes --sheet
   assert.match(wrong.stderr, /There is no sheet called "Nope"/);
   const notBook = cli(join(root, 'samples/weekly-visitors.csv'), '--sheet', 'Data');
   assert.equal(notBook.status, 2);
-  assert.match(notBook.stderr, /--sheet is only for \.xlsx workbooks/);
+  assert.match(notBook.stderr, /--sheet is only for workbooks/);
 });
 
 test('command line: reads pasted cells from standard input', () => {

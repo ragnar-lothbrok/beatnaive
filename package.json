@@ -1,7 +1,7 @@
 {
   "name": "beatnaive",
   "version": "0.1.0",
-  "description": "Free sales forecasting from a CSV or Excel file in the browser: backtests nine methods on your own history and says whether any beats a naive forecast.",
+  "description": "Free sales forecasting from a CSV or Excel file in the browser: backtests ten methods on your own history and says whether any beats a naive forecast.",
   "type": "module",
   "private": true,
   "license": "MIT",
@@ -15,7 +15,7 @@
   "bin": { "beatnaive": "bin/beatnaive.js" },
   "engines": { "node": ">=20" },
   "scripts": {
-    "test": "node --test test/reference.test.js test/load.test.js test/backtest.test.js test/cli.test.js test/xlsx.test.js test/stock.test.js test/docs.test.js test/page.test.js",
+    "test": "node --test test/reference.test.js test/load.test.js test/backtest.test.js test/cli.test.js test/xlsx.test.js test/stock.test.js test/events.test.js test/docs.test.js test/page.test.js",
     "serve": "node bin/serve.js",
     "measure": "node eval/measure.js",
     "samples": "node eval/make-samples.js"

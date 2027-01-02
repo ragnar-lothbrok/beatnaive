@@ -23,6 +23,7 @@ const SILKS = {
   damped: ['#a3201a', 'M0 14L10 5L20 14V19L10 10L0 19Z', '#f4f1e4'],
   hw_add: ['#5b2d6e', 'M10 3L17 10L10 17L3 10Z', '#e9b93c'],
   hw_mul: ['#12492a', 'M8 0H12V8H20V12H12V20H8V12H0V8H8Z', '#f4f1e4'],
+  waves: ['#5a5f66', 'M0 6C4 2 6 2 10 6S16 10 20 6V11C16 15 14 15 10 11S4 7 0 11Z', '#f4f1e4'],
   tsb: ['#7a4a1c', 'M4 4H8V8H4ZM12 4H16V8H12ZM8 11H12V15H8Z', '#f4f1e4'],
 };
 export function silk(id) {

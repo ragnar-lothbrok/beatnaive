@@ -12,6 +12,7 @@ import pathlib
 import numpy as np
 import statsforecast
 import statsmodels
+import statsmodels.api as sm
 from statsforecast.models import TSB
 from statsmodels.tsa.holtwinters import ExponentialSmoothing
 
@@ -59,5 +60,21 @@ for alpha_d, alpha_p in [(0.2, 0.1), (0.5, 0.3)]:
     model = TSB(alpha_d=alpha_d, alpha_p=alpha_p).fit(np.array(slow, dtype=float))
     out["tsb"].append(dict(alpha_demand=alpha_d, alpha_chance=alpha_p,
                            forecast=[float(v) for v in model.predict(h=3)["mean"]]))
+# The two-pattern method without its smoothing step: ordinary least squares on weekday levels, a trend and yearly waves.
+n, year, waves = 800, 365.25, 2
+daily = [round(300 + [0, -20, -10, 0, 20, 60, 40][t % 7] + 0.05 * t + 80 * math.sin(2 * math.pi * t / year)
+               + 30 * math.cos(4 * math.pi * t / year) + 12 * math.sin(t * 1.3), 3) for t in range(n)]
+
+
+def columns(t):
+    row = [1.0 if t % 7 == d else 0.0 for d in range(7)] + [t / n]
+    for k in range(1, waves + 1):
+        row += [math.sin(2 * math.pi * k * t / year), math.cos(2 * math.pi * k * t / year)]
+    return row
+
+
+ols = sm.OLS(np.array(daily), np.array([columns(t) for t in range(n)])).fit()
+out["waves"] = dict(season=7, long=year, waves=waves, y=daily, last=[float(v) for v in ols.fittedvalues[-14:]],
+                    next=[float(v) for v in ols.predict(np.array([columns(t) for t in range(n, n + 14)]))])
 pathlib.Path(__file__).with_name("reference.json").write_text(json.dumps(out, indent=1) + "\n")
 print("wrote reference.json")

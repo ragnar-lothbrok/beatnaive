@@ -1,8 +1,8 @@
 // From a forecast and the stock in hand: when the stock may run out, and whether it lasts until a delivery.
 
 import { fmt } from './backtest.js';
-
-const UNIT = { daily: ['day', 'days'], weekly: ['week', 'weeks'], monthly: ['month', 'months'] };
+import { toNumber } from './csv.js';
+import { UNITS } from './load.js';
 
 /**
  * result: what analyse() returned. stock: units in hand now.
@@ -15,7 +15,7 @@ export function runOut(result, stock, options = {}) {
   const ranged = Boolean(result.range?.level) && totals.every(t => t.low !== null && t.high !== null);
   const first = key => totals.find(t => t[key] >= stock)?.steps ?? null;
   const likely = first('value'), early = ranged ? first('high') : null, late = ranged ? first('low') : null;
-  const [one, many] = UNIT[result.every] ?? ['period', 'periods'];
+  const [one, many] = UNITS[result.every] ?? ['period', 'periods'];
   const n = options.format ?? fmt;
   const label = step => options.labels?.[step - 1] ?? `${one} ${step}`;
   const end = label(totals.length);
@@ -52,4 +52,29 @@ export function runOut(result, stock, options = {}) {
     }
   }
   return { stock, likely, early, late, beforeDelivery, short, text };
+}
+
+/**
+ * A stock list: one row per product, with what is in hand and, if there is such a column, how long an order takes.
+ * table: from readTable(). Returns a Map of product name to { onHand, leadTime }.
+ */
+export function readStockList(table) {
+  const numbers = table.headers.map((_, i) => table.rows.every(r => !Number.isNaN(toNumber(r[i] ?? ''))) && table.rows.some(r => toNumber(r[i] ?? '') !== null));
+  const named = (re, ok) => table.headers.findIndex((h, i) => re.test(h) && ok(i));
+  const lead = named(/lead|arriv|deliver/i, i => numbers[i]);
+  let hand = named(/stock|hand|qty|quantity|units/i, i => numbers[i] && i !== lead);
+  if (hand < 0) hand = numbers.findIndex((yes, i) => yes && i !== lead);
+  let product = named(/product|item|sku|name|series/i, i => i !== hand && i !== lead);
+  if (product < 0) product = numbers.findIndex(yes => !yes);
+  if (product < 0 || hand < 0) throw new Error('The stock list needs a column of product names and a column of numbers in hand.');
+  const list = new Map();
+  for (const row of table.rows) {
+    const name = String(row[product] ?? '').trim(), onHand = toNumber(row[hand] ?? ''), leadTime = lead < 0 ? null : toNumber(row[lead] ?? '');
+    if (!name || onHand === null) continue;
+    if (onHand < 0) throw new Error(`The stock list has a number below zero for "${name}".`);
+    if (leadTime !== null && !(Number.isInteger(leadTime) && leadTime >= 1)) throw new Error(`The stock list has a delivery time for "${name}" that is not a whole number of periods.`);
+    if (list.has(name)) throw new Error(`"${name}" is in the stock list twice.`);
+    list.set(name, { onHand, leadTime: leadTime ?? undefined });
+  }
+  return list;
 }

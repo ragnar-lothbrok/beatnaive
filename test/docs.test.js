@@ -14,7 +14,7 @@ const page = name => readFileSync(join(root, 'docs', name), 'utf8');
 const sorted = list => [...new Set(list)].sort();
 
 test('docs: the engine page lists exactly what src/index.js exports', () => {
-  const documented = [...page('api.html').matchAll(/id="api-([A-Za-z]+)"/g)].map(k => k[1]);
+  const documented = [...page('api.html').matchAll(/id="api-([A-Za-z_]+)"/g)].map(k => k[1]);
   assert.deepEqual(sorted(documented), sorted(Object.keys(engine)));
 });
 

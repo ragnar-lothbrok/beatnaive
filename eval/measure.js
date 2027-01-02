@@ -14,17 +14,19 @@ const SHAPES = [
   { every: 'weekly', n: 208, horizon: 8 },
   { every: 'daily', n: 180, horizon: 14 },
 ];
+// Long enough for a weekly and a yearly pattern together.
+const LONG = { every: 'daily', n: 900, horizon: 14 };
 const SEASON = { monthly: 12, weekly: 52, daily: 7 };
 const NOTHING = ['noise', 'walk', 'seasonalWalk', 'slow'];
-const SOMETHING = ['seasonal', 'seasonalTrend', 'trend'];
+const SOMETHING = ['seasonal', 'seasonalTrend', 'trend', 'weekAndYear'];
 
 function run({ shape, kind, repeats }) {
   const m = SEASON[shape.every];
-  const tally = { ...shape, kind, repeats, modelChosen: 0, baseline: 0, tooShort: 0, seasonalModel: 0, inside: 0, points: 0, totalInside: 0, totals: 0, ranges: 0, gain: 0, pastCoverage: 0, pastChecked: 0 };
+  const tally = { ...shape, kind, repeats, modelChosen: 0, baseline: 0, tooShort: 0, seasonalModel: 0, waves: 0, inside: 0, points: 0, totalInside: 0, totals: 0, ranges: 0, gain: 0, pastCoverage: 0, pastChecked: 0 };
   for (let i = 0; i < repeats; i++) {
     const all = KINDS[kind](shape.n + shape.horizon, rng(1000 * i + kind.length * 77 + shape.n), m);
     const r = analyse({ name: kind, every: shape.every, values: all.slice(0, shape.n) }, { horizon: shape.horizon });
-    if (r.verdict.kind === 'better') { tally.modelChosen++; if (r.chosen.startsWith('hw')) tally.seasonalModel++; tally.gain += 1 - r.methods.find(x => x.id === r.chosen).vsReference; }
+    if (r.verdict.kind === 'better') { tally.modelChosen++; if (r.chosen.startsWith('hw')) tally.seasonalModel++; if (r.chosen === 'waves') tally.waves++; tally.gain += 1 - r.methods.find(x => x.id === r.chosen).vsReference; }
     else tally[r.verdict.kind]++;
     if (!r.range.level) continue;
     tally.ranges++;
@@ -40,7 +42,8 @@ function run({ shape, kind, repeats }) {
 if (!isMainThread) parentPort.postMessage(run(workerData));
 else {
   const repeats = Number(process.argv[2] ?? 200);
-  const jobs = SHAPES.flatMap(shape => [...NOTHING, ...SOMETHING].map(kind => ({ shape, kind, repeats })));
+  const jobs = [...SHAPES.flatMap(shape => [...NOTHING, ...SOMETHING].filter(kind => kind !== 'weekAndYear').map(kind => ({ shape, kind, repeats }))),
+    ...['noise', 'walk', 'seasonalWalk', 'weekAndYear'].map(kind => ({ shape: LONG, kind, repeats: Math.ceil(repeats / 5) }))]; // long series are slow, so fewer of them
   const queue = [...jobs], results = [];
   const next = () => new Promise(done => {
     const job = queue.shift();
@@ -50,7 +53,7 @@ else {
     w.on('exit', () => next().then(done));
   });
   await Promise.all(Array.from({ length: 4 }, next));
-  const order = r => jobs.findIndex(j => j.kind === r.kind && j.shape === SHAPES.find(s => s.n === r.n && s.every === r.every));
+  const order = r => jobs.findIndex(j => j.kind === r.kind && j.shape.n === r.n && j.shape.every === r.every);
   results.sort((a, b) => order(a) - order(b));
   const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '-');
   console.log('| Series | Spacing, length, steps ahead | Model called better | Average gain when called | 80% range held (each step) | 80% range held (total) |');

@@ -98,7 +98,7 @@ test('track: a runner stands as far from the post as its average miss, and the l
   for (const r of s.runners) assert.ok(Math.abs((1 - r.at) * longest - r.miss) < 1e-6, r.id);
   assert.equal(s.runners.filter(r => r.used)[0].id, shop.chosen);
   assert.equal(s.line, s.runners.find(r => r.id === shop.reference).at);
-  assert.deepEqual(s.out.map(o => [o.id, o.reason]), [['tsb', 'only for series with zeros']]);
+  assert.deepEqual(s.out.map(o => [o.id, o.reason]), [['waves', 'only for hourly, daily and weekly data'], ['tsb', 'only for series with zeros']]);
   // Equal misses share a place, and a perfect record stands at the post.
   const row = (id, miss) => ({ id, name: id, miss, tests: 9 });
   assert.deepEqual(standings({ methods: [row('last', 4), row('average', 2), row('ses', 4)], chosen: 'average', reference: 'average' }).runners.map(r => [r.id, r.place, r.at]), [['average', 1, 0.5], ['last', 2, 0], ['ses', 2, 0]]);

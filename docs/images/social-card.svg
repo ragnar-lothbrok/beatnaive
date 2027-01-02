@@ -19,5 +19,5 @@
     <circle cx="690" cy="433" r="27" fill="#f4f1e4"/><path d="M665 425h50v16h-50z" fill="#a3201a" stroke="none"/>
     <circle cx="520" cy="507" r="27" fill="#f4f1e4"/><path d="M519 481a26 26 0 0 0 0 52z" fill="#1c1c1c" stroke="none"/>
   </g>
-  <text x="60" y="596" font-family="Charter, Georgia, serif" font-size="30" fill="#171c17">Nine methods run on your own CSV or Excel history. Nothing is uploaded.</text>
+  <text x="60" y="596" font-family="Charter, Georgia, serif" font-size="30" fill="#171c17">Ten methods run on your own CSV or Excel history. Nothing is uploaded.</text>
 </svg>

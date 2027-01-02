@@ -1,9 +1,9 @@
-"""Makes test/fixtures/shop.xlsx, a small made-up workbook used by test/xlsx.test.js.
+"""Makes test/fixtures/shop.xlsx, shop.xls and shop.ods, small made-up workbooks used by test/xlsx.test.js.
 
     pip install -r reference/requirements.txt
     python reference/make_workbook.py
 
-The workbook is written by openpyxl, a different program from the reader under test, with the features a
+They are written by openpyxl, xlwt and odfpy, different programs from the readers under test, with the features a
 real file has: packed parts, shared strings, real date cells, number formats, a formula, an empty row, a notes sheet first and the data sheet second.
 """
 import datetime
@@ -50,3 +50,57 @@ for i in range(10):
 out = pathlib.Path(__file__).resolve().parent.parent / "test" / "fixtures" / "shop.xlsx"
 book.save(out)
 print("wrote", out.name)
+
+# The same cells again as an old .xls file, with enough long text that the list of texts spans several records.
+# One sheet more: hourly rows, where the time of day matters.
+import xlwt  # noqa: E402
+from odf import table, text  # noqa: E402
+from odf.opendocument import OpenDocumentSpreadsheet  # noqa: E402
+
+hourly = [["Hour", "Visitors"]] + [
+    [datetime.datetime(2024, 3, 1) + datetime.timedelta(hours=i), 20 + (i % 24) + i % 5] for i in range(72)]
+sheets = [(s.title, [[c.value for c in row] for row in s.iter_rows()]) for s in book.worksheets] + [("Hourly", hourly)]
+long = [["Text"]] + [[f"Line {i} " + ("\u0939\u093f\u0928\u094d\u0926\u0940 " if i % 3 == 0 else "caf\u00e9 ") * (i % 40 + 1)] for i in range(300)]
+sheets.append(("Long texts", long))
+
+old = xlwt.Workbook()
+day_style, time_style = xlwt.easyxf(num_format_str="dd/mm/yyyy"), xlwt.easyxf(num_format_str="yyyy-mm-dd hh:mm")
+for title, rows in sheets:
+    sheet = old.add_sheet(title)
+    for r, row in enumerate(rows):
+        for c, v in enumerate(row):
+            if v is None:
+                continue
+            if isinstance(v, str) and v.startswith("="):
+                sheet.write(r, c, xlwt.Formula(v[1:]))
+            elif isinstance(v, datetime.date):
+                timed = isinstance(v, datetime.datetime) and title == "Hourly"
+                sheet.write(r, c, v, time_style if timed else day_style)
+            else:
+                sheet.write(r, c, v)
+old.save(str(out.with_suffix(".xls")))
+
+doc = OpenDocumentSpreadsheet()
+for title, rows in sheets:
+    t = table.Table(name=title)
+    for row in rows:
+        line = table.TableRow()
+        for v in row:
+            if v is None or (isinstance(v, str) and v.startswith("=")):
+                cell = table.TableCell()
+            elif isinstance(v, datetime.date):
+                timed = title == "Hourly"
+                cell = table.TableCell(valuetype="date", datevalue=v.strftime("%Y-%m-%dT%H:%M:%S" if timed else "%Y-%m-%d"))
+                cell.addElement(text.P(text=v.strftime("%d %b %y")))  # what is shown is not what should be read
+            elif isinstance(v, str):
+                cell = table.TableCell(valuetype="string")
+                cell.addElement(text.P(text=v))
+            else:
+                cell = table.TableCell(valuetype="float", value=v)
+                cell.addElement(text.P(text=f"{v:,}"))
+            line.addElement(cell)
+        t.addElement(line)
+    t.addElement(table.TableRow(numberrowsrepeated=1000000))
+    doc.spreadsheet.addElement(t)
+doc.save(str(out.with_suffix(".ods")))
+print("wrote shop.xls and shop.ods")

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyse, rangeFrom, needFor, METHODS, toCSV, safeCell, readTable, buildSeries } from '../src/index.js';
+import { analyse, rangeFrom, rangeForTotal, needFor, METHODS, toCSV, safeCell, readTable, buildSeries } from '../src/index.js';
 import { rng, KINDS } from '../eval/generate.js';
 
 const monthly = (values, options) => analyse({ name: 'x', every: 'monthly', start: 24312, values }, options);
@@ -8,7 +8,7 @@ const made = (kind, n, seed = 1, m = 12) => KINDS[kind](n, rng(seed), m);
 
 test('no look-ahead: changing later values does not change any earlier forecast', () => {
   const y = made('seasonalTrend', 60);
-  for (const method of METHODS.filter(m => m.id !== 'tsb')) {
+  for (const method of METHODS.filter(m => m.id !== 'tsb' && m.id !== 'waves')) {
     for (const cut of [30, 41]) {
       const a = method.fit(y.slice(0, cut), 12);
       const changed = y.map((v, i) => (i >= cut ? v * 7 + 1000 : v));
@@ -205,4 +205,42 @@ test('series with nothing to find: a model is almost never called better', () =>
     if (monthly(made(kind, 72, seed), { horizon: 3 }).verdict.kind === 'better') wins++;
   }
   assert.ok(wins <= 3, `${wins} of 60 were called better; the measured rate is about 1 in 40 (see eval/results.md)`);
+});
+
+test('two patterns at once: a yearly wave on top of the weekly pattern is found, and later values are never used', () => {
+  const y = made('weekAndYear', 900, 7), known = y.slice(0, 886);
+  const waves = METHODS.find(m => m.id === 'waves');
+  const a = waves.fit(known, 7).forecast(14), b = waves.fit(y.map((v, i) => (i < 886 ? v : 9999)).slice(0, 886), 7).forecast(14);
+  assert.deepEqual(a, b);
+  const r = analyse({ name: 'x', every: 'daily', values: known }, { horizon: 14, tests: 20 });
+  assert.equal(r.chosen, 'waves', r.verdict.headline);
+  const off = f => f.reduce((s, v, i) => s + Math.abs(v - y[886 + i]), 0) / 14;
+  assert.ok(off(r.forecast.map(f => f.value)) < off(known.slice(-7).concat(known.slice(-7))), 'closer than repeating last week');
+  assert.match(waves.why(y.slice(0, 700), 7), /needs 731 periods/);
+  assert.match(waves.why(y, 12), /only for hourly, daily and weekly/);
+});
+
+test('weekly data follows a year of 365.25 days, not 52 weeks', () => {
+  const y = Array.from({ length: 420 }, (_, t) => 200 + 80 * Math.sin((2 * Math.PI * t * 7) / 365.25));
+  const waves = METHODS.find(m => m.id === 'waves'), same = METHODS.find(m => m.id === 'seasonal');
+  const off = m => m.fit(y.slice(0, 400), 52).forecast(20).reduce((s, v, i) => s + Math.abs(v - y[400 + i]), 0) / 20;
+  assert.ok(off(waves) < 0.1 && off(same) > 0.5, `${off(waves)} and ${off(same)}`);
+});
+
+test('slow sellers are judged by the typical miss, so forecasting too low does not look good', () => {
+  const values = Array.from({ length: 72 }, (_, i) => (i % 3 === 0 ? 6 : 0));
+  const r = monthly(values, { horizon: 3, season: 1 });
+  assert.equal(r.measure, 'rms');
+  const last = r.methods.find(m => m.id === 'last'); // right 5 times in 9 and off by 6 otherwise: 2.67 on average, 4 by squares
+  assert.ok(Math.abs(last.miss - 4) < 0.05, String(last.miss));
+  assert.equal(monthly(made('noise', 72, 3), { horizon: 3 }).measure, 'average');
+});
+
+test('the range for a total is wider when the test points share most of their periods', () => {
+  const errors = Array.from({ length: 41 }, (_, i) => i - 20), plain = rangeFrom(errors, 0.8);
+  assert.deepEqual(rangeForTotal(errors, 0.8, 1), plain);
+  const six = rangeForTotal(errors, 0.8, 6), fourteen = rangeForTotal(errors, 0.8, 14);
+  assert.ok(six.high > plain.high && fourteen.high > six.high && six.low < plain.low);
+  // By hand: 41 / 6 = 6.83 pieces, t with 5.83 degrees of freedom 1.4457 over 1.2816, times sqrt(1 + 1 / 6.83).
+  assert.ok(Math.abs(six.high / plain.high - 1.208) < 0.004, String(six.high / plain.high));
 });

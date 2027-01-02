@@ -2,8 +2,11 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { readTable, buildSeries, analyse, runOut, labelOf } from '../src/index.js';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { readTable, buildSeries, analyse, runOut, summaryText, readStockList, parseCSV, labelOf } from '../src/index.js';
 
 const sample = name => readTable(readFileSync(new URL(`../samples/${name}`, import.meta.url), 'utf8'));
 const result = (totals, level = 0.8, every = 'monthly') => ({ every, range: { level }, totals: totals.map(([value, low, high], i) => ({ steps: i + 1, value, low, high })) });
@@ -124,4 +127,47 @@ test('run out: with too little history there is one estimate and no range is inv
   assert.equal(b.likely, 4);
   assert.ok(b.early <= b.likely && (b.late === null || b.late >= b.likely));
   assert.ok(b.text[0].startsWith(`With ${Math.round(stock)} in hand`));
+});
+
+test('stock list: finds the product, stock and delivery columns, and refuses what it cannot use', () => {
+  const read = text => readStockList(readTable(text));
+  assert.deepEqual([...read('Lead time,Item,In hand\n5,Tea 250g,"1,200"\n,Bath soap,40\n3,Ghee,\n')], [['Tea 250g', { onHand: 1200, leadTime: 5 }], ['Bath soap', { onHand: 40, leadTime: undefined }]]);
+  assert.deepEqual([...read('What,How many\nTea,12')], [['Tea', { onHand: 12, leadTime: undefined }]]);
+  assert.throws(() => read('Item,Note\nTea,lots'), /needs a column of product names and a column of numbers/);
+  assert.throws(() => read('Item,Stock\nTea,1\nTea,2'), /"Tea" is in the stock list twice/);
+  assert.throws(() => read('Item,Stock,Lead time\nTea,1,2.5'), /not a whole number/);
+  assert.throws(() => read('Item,Stock\nTea,-4'), /below zero/);
+});
+
+test('command line: stock, lead time and leaving out for one series, and a stock list', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'beatnaive-')), list = join(dir, 'stock.csv'), csv = join(dir, 'out.csv');
+  writeFileSync(list, 'Product,In hand,Lead time\nTea 250g,300,7\nBath soap,90,\nNot sold here,5,\n');
+  const args = ['bin/beatnaive.js', 'samples/daily-units-by-product.csv', '--gap', 'zero', '--tests', '20'];
+  const at = { encoding: 'utf8', cwd: new URL('..', import.meta.url) };
+  const made = JSON.parse(execFileSync(process.execPath, [...args, '--json', '--csv', csv, '--stock-file', list, '--stock', 'Bath soap=500', '--lead-time', '3', '--leave-out', 'Tea 250g=2024-05-01'], at));
+  const by = Object.fromEntries(made.series.map(s => [s.name, s]));
+  assert.equal(by['Tea 250g'].runOut.stock, 300);
+  assert.match(by['Tea 250g'].runOut.text[1], /arrives in 7 days/);
+  assert.equal(by['Bath soap'].runOut.stock, 500, 'what is said about one series beats the list');
+  assert.match(by['Bath soap'].runOut.text[1], /arrives in 3 days/);
+  assert.equal(by['Pressure cooker'].runOut, undefined);
+  assert.ok(made.notes.some(n => /"Not sold here" is in the stock list but not in the file/.test(n)));
+  assert.ok(made.notes.some(n => /^1 number left out/.test(n)), 'left out for one series only');
+  const { rows } = parseCSV(readFileSync(csv, 'utf8')), col = name => rows[0].indexOf(name);
+  const tea = rows.find(r => r[0] === 'Tea 250g'), cooker = rows.find(r => r[0] === 'Pressure cooker');
+  assert.equal(tea[col('stock_in_hand')], '300');
+  assert.equal(tea[col('may_run_out')], by['Tea 250g'].periods[by['Tea 250g'].runOut.likely - 1]);
+  assert.equal(cooker[col('stock_in_hand')], '');
+  for (const bad of [['--stock', 'Coffee=5'], ['--stock', 'Tea 250g='], ['--lead-time', '2'], ['--stock-file', join(dir, 'none.csv')]]) assert.equal(spawnSync(process.execPath, [...args, ...bad], at).status, 2, bad.join(' '));
+});
+
+test('copy as text: the verdict, each period, the total and the stock, in plain lines', () => {
+  const { series } = buildSeries(readTable(readFileSync(new URL('../samples/shop-monthly-sales.csv', import.meta.url), 'utf8')), {});
+  const r = analyse(series[0], { horizon: 3 }), lines = summaryText(series[0], r, { format: v => String(Math.round(v)), stock: { onHand: 500000, leadTime: 2 } }).split('\n');
+  assert.equal(lines[0], `Sales (Rs): ${r.verdict.headline}`);
+  assert.match(lines[4], /^2025-01: 297207 \(276524 to 324429\)$/);
+  assert.match(lines[7], /^Total: 918164 \(\d+ to \d+\)$/);
+  assert.ok(lines.includes('In hand: 500000.') && lines.some(l => /2025-02/.test(l) && /run out/.test(l)), lines.join('\n'));
+  const short = summaryText(series[0], analyse({ ...series[0], values: series[0].values.slice(0, 5) }, { horizon: 2 }));
+  assert.match(short, /too little history for a range/);
 });

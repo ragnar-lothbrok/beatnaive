@@ -6,12 +6,12 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Sales forecasting docs: how it works | beatnaive</title>
-<meta name="description" content="How beatnaive forecasts sales from a CSV or Excel file, tests nine methods on your own history, and decides if any of them beats repeating the past.">
+<meta name="description" content="How beatnaive forecasts sales from a CSV or Excel file, tests ten methods on your own history, and decides if any of them beats repeating the past.">
 <link rel="canonical" href="https://ragnar-lothbrok.github.io/beatnaive/docs/">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="beatnaive">
 <meta property="og:title" content="How beatnaive works">
-<meta property="og:description" content="How beatnaive forecasts sales from a CSV or Excel file, tests nine methods on your own history, and decides if any of them beats repeating the past.">
+<meta property="og:description" content="How beatnaive forecasts sales from a CSV or Excel file, tests ten methods on your own history, and decides if any of them beats repeating the past.">
 <meta property="og:url" content="https://ragnar-lothbrok.github.io/beatnaive/docs/">
 <meta property="og:image" content="https://ragnar-lothbrok.github.io/beatnaive/docs/images/social-card.png">
 <meta property="og:image:width" content="1200">
@@ -19,7 +19,7 @@
 <meta property="og:image:alt" content="Forecasting methods as runners on a track, each as far from the winning post as its average miss.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="How beatnaive works">
-<meta name="twitter:description" content="How beatnaive forecasts sales from a CSV or Excel file, tests nine methods on your own history, and decides if any of them beats repeating the past.">
+<meta name="twitter:description" content="How beatnaive forecasts sales from a CSV or Excel file, tests ten methods on your own history, and decides if any of them beats repeating the past.">
 <meta name="twitter:image" content="https://ragnar-lothbrok.github.io/beatnaive/docs/images/social-card.png">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../theme.css">
@@ -71,14 +71,15 @@
 
 <h2 id="features">Main features</h2>
 <ul class="cards">
-  <li><b>Reads real spreadsheets</b>CSV files, Excel workbooks (.xlsx) and cells pasted straight from a spreadsheet. Commas, semicolons or tabs; Indian (1,23,456) and western grouping; currency signs; decimal commas; many date layouts.</li>
+  <li><b>Reads real spreadsheets</b>CSV files, Excel (.xlsx, .xls) and LibreOffice (.ods) workbooks, and cells pasted straight from a spreadsheet. Commas, semicolons or tabs; Indian (1,23,456) and western grouping; currency signs; decimal commas; many date layouts.</li>
   <li><b>Asks, never guesses</b>When 03/04/2026 could be read two ways, or when some periods have no number, it asks you what is meant.</li>
   <li><b>Three simple methods to beat</b>Last value, same period last season, and the average of all history.</li>
-  <li><b>Six models</b>Simple, trend and fading-trend smoothing, two kinds of seasonal smoothing, and one method for slow sellers.</li>
+  <li><b>Seven models</b>Simple, trend and fading-trend smoothing, two kinds of seasonal smoothing, two patterns at once (weekly and yearly, or daily and weekly), and one method for slow sellers.</li>
   <li><b>Honest testing</b>Each method forecasts from many points in the past, seeing only the numbers before that point.</li>
   <li><b>Ranges from real misses</b>The range comes from how far the method missed in testing, and the tool reports how often such ranges held.</li>
   <li><b>Unusual points</b>Past numbers far from what was expected are listed as worth a look. Nothing is removed or corrected unless you press "Leave out" for a one-off, such as a closure.</li>
-  <li><b>How much you may need</b>A range for the total over the coming periods, less the stock you already have, with when that stock may run out and whether it lasts until an order arrives.</li>
+  <li><b>How much you may need</b>A range for the total over the coming periods, less the stock you already have, with when that stock may run out and whether it lasts until an order arrives. Each product has its own.</li>
+  <li><b>Festivals and special dates</b>Mark a festival, sale or closure on its past and coming dates, even when it moves. Its effect is measured from your own history and moved to the coming date.</li>
   <li><b>CSV download</b>The forecast with its method, settings and test results, safe to open in a spreadsheet.</li>
   <li><b>Several products at once</b>One row per date and product is understood; each product gets its own verdict.</li>
   <li><b>Private</b>No upload, no cookies, no saved data. A content security policy blocks requests to any other site.</li>
@@ -125,9 +126,10 @@ cd beatnaive</code></pre></li>
   <thead><tr><th>Part</th><th>Files</th><th>What it does</th></tr></thead>
   <tbody>
     <tr><td>Reading</td><td><code>src/csv.js</code>, <code>src/dates.js</code>, <code>src/load.js</code></td><td>CSV text, numbers, dates, spacing, gaps, periods left out and questions</td></tr>
-    <tr><td>Methods</td><td><code>src/methods.js</code></td><td>The three simple methods and six models</td></tr>
+    <tr><td>Methods</td><td><code>src/methods.js</code></td><td>The three simple methods and seven models</td></tr>
     <tr><td>Testing</td><td><code>src/backtest.js</code></td><td>Test points, the verdict, ranges and unusual points</td></tr>
-    <tr><td>Excel</td><td><code>src/xlsx.js</code></td><td>Reading .xlsx workbooks</td></tr>
+    <tr><td>Workbooks</td><td><code>src/xlsx.js</code>, <code>src/xls.js</code>, <code>src/ods.js</code></td><td>Reading .xlsx, .xls and .ods</td></tr>
+    <tr><td>Marked dates</td><td><code>src/events.js</code></td><td>What a festival or sale did before, and where it falls next</td></tr>
     <tr><td>Stock</td><td><code>src/stock.js</code></td><td>When stock in hand may run out</td></tr>
     <tr><td>Export</td><td><code>src/export.js</code></td><td>The CSV download</td></tr>
     <tr><td>Page</td><td><code>index.html</code>, <code>src/app.js</code>, <code>src/track.js</code>, <code>src/chart.js</code>, <code>src/worker.js</code></td><td>The browser tool</td></tr>
@@ -136,20 +138,20 @@ cd beatnaive</code></pre></li>
 </table></div>
 
 <h2 id="measured">How well it works</h2>
-<p>Measured on 5,600 made-up series where the right answer is known:</p>
+<p>Measured on 5,760 made-up series where the right answer is known:</p>
 <ul>
-  <li>On series with nothing to find, a model was wrongly called better 84 times in 3,200 (2.6%). On slow sellers alone it was 61 in 800 (7.6%), so treat a win on a slow seller with care.</li>
-  <li>On series with a fixed seasonal pattern, a model was called better 1,320 times in 1,600 (83%).</li>
-  <li>An 80% range held 79% of the time for single future values and 74% for totals over several periods.</li>
+  <li>On series with nothing to find, a model was wrongly called better 33 times in 3,320 (1.0%). On slow sellers alone it was 3 in 800 (0.4%), and on weekly random walks 8 in 200 (4%).</li>
+  <li>On series with a fixed seasonal pattern, a model was called better 1,365 times in 1,600 (85%).</li>
+  <li>An 80% range held 79% of the time for single future values and 83% for totals over several periods.</li>
 </ul>
 <p>The full table and the weak spots are in the <a href="https://github.com/ragnar-lothbrok/beatnaive#measured-results">README</a>.</p>
 
 <h2 id="limits">What it does not do</h2>
 <ul>
-  <li>Daily, weekly and monthly data only.</li>
-  <li>Excel workbooks must be .xlsx with no password. Old .xls files are refused with a message.</li>
-  <li>One seasonal pattern at a time, and no moving festivals.</li>
-  <li>No outside information: no prices, promotions, weather or holidays.</li>
+  <li>Evenly spaced data only, by hour, day, week, month, quarter or year.</li>
+  <li>Workbooks with a password, and those from Excel 95 or older, are refused with a message.</li>
+  <li>The yearly pattern in daily or weekly data needs two full years. Festivals count only when you mark them.</li>
+  <li>No outside information: no prices, weather or public holidays, apart from the dates you mark.</li>
   <li>A forecast is an estimate from past numbers. It is not financial or business advice.</li>
 </ul>
 

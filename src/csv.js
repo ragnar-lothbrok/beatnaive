@@ -24,19 +24,20 @@ export function parseCSV(input) {
 }
 
 function guessDelimiter(text) {
-  const counts = { ',': 0, ';': 0, '\t': 0, '|': 0 };
-  let quoted = false, lines = 0;
-  for (let i = 0; i < text.length && lines < 5; i++) {
+  const lines = [{}];
+  let quoted = false, filled = false;
+  for (let i = 0; i < text.length && lines.length <= 5; i++) {
     const c = text[i];
     if (c === '"') quoted = !quoted;
-    else if (!quoted && c === '\n') lines++;
-    else if (!quoted && c in counts) counts[c]++;
+    if (!quoted && (c === '\n' || c === '\r')) { if (filled) lines.push({}); filled = false; continue; }
+    if (c.trim()) filled = true;
+    if (!quoted && ',;\t|'.includes(c)) { lines.at(-1)[c] = (lines.at(-1)[c] ?? 0) + 1; filled = true; }
   }
-  // A semicolon or tab file often has commas inside its numbers, so those win when present.
-  if (counts['\t']) return '\t';
-  if (counts[';']) return ';';
-  if (counts['|'] && !counts[',']) return '|';
-  return ',';
+  if (!filled) lines.pop();
+  // The separator is on every line, or on every line but a title at the top. One that is only on some lines is part of a cell.
+  const always = c => lines.length > 0 && (lines.length > 2 ? lines.slice(1) : lines).every(l => l[c]) && (lines[0][c] > 0 || !',;\t|'.split('').some(x => lines[0][x]));
+  // A semicolon or tab file often has commas inside its numbers, so those win when they are on every line.
+  return ['\t', ';'].find(always) ?? (always('|') && !always(',') ? '|' : ',');
 }
 
 const EMPTY = /^(|-|–|—|na|n\/a|nan|null|none|nil)$/i;

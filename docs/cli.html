@@ -52,28 +52,31 @@
 <pre><code>git clone https://github.com/ragnar-lothbrok/beatnaive.git
 cd beatnaive
 node bin/beatnaive.js samples/shop-monthly-sales.csv</code></pre>
-<p>The general form is <code>node bin/beatnaive.js &lt;file&gt; [options]</code>, one file at a time. The file is a CSV file or an Excel workbook (.xlsx). Use <code>-</code> as the file to read CSV text, or cells pasted from a spreadsheet, from standard input.</p>
+<p>The general form is <code>node bin/beatnaive.js &lt;file&gt; [options]</code>, one file at a time. The file is a CSV file or a workbook (.xlsx, .xls or .ods). Use <code>-</code> as the file to read CSV text, or cells pasted from a spreadsheet, from standard input.</p>
 
 <h2 id="options">Options</h2>
 <div class="scroll"><table>
   <thead><tr><th>Option</th><th>What it does</th><th>Default</th></tr></thead>
   <tbody>
-    <tr><td><code>--steps N</code></td><td>How many periods ahead to forecast, 1 to 366. Testing is done at this distance.</td><td>14 days, 8 weeks or 3 months</td></tr>
+    <tr><td><code>--steps N</code></td><td>How many periods ahead to forecast, 1 to 366. Testing is done at this distance.</td><td>24 hours, 14 days, 8 weeks, 3 months, 2 quarters or 1 year</td></tr>
     <tr><td><code>--date COLUMN</code></td><td>The column that holds the dates.</td><td>guessed</td></tr>
     <tr><td><code>--value COLUMN</code></td><td>A number column to forecast. Repeat it for more than one.</td><td>every number column</td></tr>
     <tr><td><code>--product COLUMN</code></td><td>The column that names the product, for files with one row per date and product.</td><td>guessed</td></tr>
     <tr><td><code>--date-order dmy|mdy</code></td><td>How to read a date such as 03/04/2026. Needed only when the file does not settle it.</td><td>asked</td></tr>
     <tr><td><code>--gap zero|missing</code></td><td>What a period with no number means. Needed when the file has gaps.</td><td>asked</td></tr>
-    <tr><td><code>--every daily|weekly|monthly</code></td><td>Add days up into weeks or months.</td><td>as in the file</td></tr>
+    <tr><td><code>--every daily|weekly|monthly|quarterly|yearly</code></td><td>Add smaller periods up into larger ones.</td><td>as in the file</td></tr>
     <tr><td><code>--repeats sum|mean|last</code></td><td>What to do when a date appears twice.</td><td>sum</td></tr>
     <tr><td><code>--last-period auto|keep|drop</code></td><td>Whether to leave out a last period that is not over yet.</td><td>auto</td></tr>
-    <tr><td><code>--sheet NAME</code></td><td>Which sheet of an .xlsx workbook to read.</td><td>the first sheet that holds a table</td></tr>
-    <tr><td><code>--leave-out DATE</code></td><td>Treat one past period as not known, for a one-off such as a closure. Any date inside the period names it. Repeat it for more. Applies to every series in the file.</td><td>nothing left out</td></tr>
-    <tr><td><code>--season N</code></td><td>Periods in one season. Use 1 for no season.</td><td>7, 52 or 12</td></tr>
+    <tr><td><code>--sheet NAME</code></td><td>Which sheet of a workbook to read.</td><td>the first sheet that holds a table</td></tr>
+    <tr><td><code>--leave-out [SERIES=]DATE</code></td><td>Treat one past period as not known, for a one-off such as a closure. Any date inside the period names it. Repeat it for more. Applies to every series in the file unless it names one, as in <code>--leave-out "Tea 250g=2024-05-01"</code>.</td><td>nothing left out</td></tr>
+    <tr><td><code>--event NAME=DATES</code></td><td>Mark a festival, sale or closure on its past and coming dates, split by commas, as in <code>--event "Summer sale=2024-06-01,2025-06-07"</code>. Repeat it for more. <code>diwali</code>, <code>eid</code>, <code>easter</code> and <code>christmas</code> alone use built-in dates, which you should check.</td><td>none</td></tr>
+    <tr><td><code>--event-days B,A</code></td><td>Days before and after each marked date that belong to it. Needs <code>--event</code>.</td><td>0,0; for the built-in ones 7,0, and 14,0 for Christmas</td></tr>
+    <tr><td><code>--season N</code></td><td>Periods in one season. Use 1 for no season.</td><td>24 hourly, 7 daily, 52 weekly, 12 monthly, 4 quarterly</td></tr>
     <tr><td><code>--range 80|95</code></td><td>Which range to show. A 95% range needs 39 test points.</td><td>80</td></tr>
     <tr><td><code>--tests N</code></td><td>The most test points to use.</td><td>40, or 5 times the steps ahead</td></tr>
-    <tr><td><code>--stock N</code></td><td>Units in hand now. Adds a line on when the stock may run out. The same figure is used for every series.</td><td>not used</td></tr>
-    <tr><td><code>--lead-time N</code></td><td>Periods an order placed now takes to arrive. Needs <code>--stock</code>. Adds a line on whether the stock lasts until then.</td><td>not used</td></tr>
+    <tr><td><code>--stock [SERIES=]N</code></td><td>Units in hand now. Adds a line on when the stock may run out. Used for every series unless it names one, as in <code>--stock "Tea 250g=300"</code>. Repeat it for more.</td><td>not used</td></tr>
+    <tr><td><code>--lead-time [SERIES=]N</code></td><td>Periods an order placed now takes to arrive. Needs <code>--stock</code> or <code>--stock-file</code>. Adds a line on whether the stock lasts until then.</td><td>not used</td></tr>
+    <tr><td><code>--stock-file FILE</code></td><td>Stock in hand and lead times for many products, from a <a href="file-format.html#stock-list">stock list</a>. A figure given with <code>--stock "NAME=N"</code> beats the list, and the list beats a plain <code>--stock N</code>.</td><td>not used</td></tr>
     <tr><td><code>--csv FILE</code></td><td>Also write the forecast as CSV. The columns are listed under <a href="file-format.html#output">File formats</a>.</td><td></td></tr>
     <tr><td><code>--json</code></td><td>Print everything as JSON in place of the text report.</td><td></td></tr>
     <tr><td><code>--help</code></td><td>Print the list of options.</td><td></td></tr>
@@ -114,7 +117,7 @@ $ node bin/beatnaive.js samples/daily-units-by-product.csv --gap zero --steps 7<
   <tbody>
     <tr><td><code>notes</code></td><td>Things noticed while reading the file, as sentences.</td></tr>
     <tr><td><code>settings</code></td><td>How the file was read: <code>dateOrder</code>, <code>native</code> (the spacing found), <code>every</code> (the spacing used), <code>gap</code>, <code>repeats</code>, <code>lastPeriod</code>, <code>leaveOut</code>, and for a workbook <code>sheet</code> and <code>sheets</code>.</td></tr>
-    <tr><td><code>series</code></td><td>One entry per series: the result of <a href="api.html#api-analyse"><code>analyse</code></a>, plus <code>periods</code>, the label of each forecast period, and with <code>--stock</code> the result of <a href="api.html#api-runOut"><code>runOut</code></a> as <code>runOut</code>.</td></tr>
+    <tr><td><code>series</code></td><td>One entry per series: the result of <a href="api.html#api-analyse"><code>analyse</code></a>, plus <code>periods</code>, the label of each forecast period, and when stock is given the result of <a href="api.html#api-runOut"><code>runOut</code></a> as <code>runOut</code>.</td></tr>
   </tbody>
 </table></div>
 <pre><code>$ node bin/beatnaive.js samples/daily-units-by-product.csv --gap zero --steps 7 --json

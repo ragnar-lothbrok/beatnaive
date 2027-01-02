@@ -27,7 +27,7 @@ export function drawChart(host, data) {
   host.chartWatcher.observe(host);
 }
 
-function paint(host, { labels, values, ahead, forecast, unusual, format, title, season = 12 }, W) {
+function paint(host, { labels, values, ahead, forecast, unusual, marked = [], format, title, season = 12 }, W) {
   // Enough of the past to see the pattern, not so much that the forecast shrinks to a speck.
   const MOST = Math.min(160, Math.max(24, 3 * season, 6 * forecast.length));
   const from = Math.max(0, values.length - MOST);
@@ -56,6 +56,9 @@ function paint(host, { labels, values, ahead, forecast, unusual, format, title, 
   }
 
   const firstAhead = past.length;
+  // Marked dates stand behind everything else.
+  const step = points.length > 1 ? x(1) - x(0) : 8;
+  for (const i of marked) if (i >= from && i - from < points.length) root.append(svg('rect', { x: x(i - from) - Math.max(2, step / 2), y: top, width: Math.max(4, step), height: H - bottom - top, fill: 'var(--lane)' }));
   if (forecast.length && forecast[0].low !== null) {
     const upper = forecast.map((f, i) => `${x(firstAhead + i)},${y(f.high)}`);
     const lower = forecast.map((f, i) => `${x(firstAhead + i)},${y(f.low)}`).reverse();

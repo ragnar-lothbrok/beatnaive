@@ -53,3 +53,13 @@ h1, h2, h3 { font-family: var(--slab); line-height: 1.15; text-wrap: balance; }
 .theme label:has(:focus-visible) { outline: 3px solid var(--post); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* On paper: always the light colours, whatever the screen shows. */
+@media print {
+  :root:not(#a#a) { /* the ids outweigh the light and dark switch */
+    --paper: #ffffff; --sheet: #ffffff; --ink: #171c17; --ink2: #4a534a; --rule: #171c17; --hair: #c2c8b6;
+    --turf: #1b683a; --turf-soft: rgba(27, 104, 58, 0.2); --lane: #d3dfc8; --lane2: #c6d5b9; --edge: #7b8a73;
+    --post: #b3261e; --flag: #855400; --link: #14532d; --button: #1b683a; --button-ink: #ffffff; --code: #dfe3d3;
+    color-scheme: light;
+  }
+}

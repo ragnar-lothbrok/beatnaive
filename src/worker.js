@@ -21,16 +21,18 @@ self.onmessage = async ({ data }) => {
     if (loaded.questions.length) return self.postMessage({ ...base, done: true, results: [] });
     // Biggest sellers first when there are too many to do at once.
     const total = s => s.values.reduce((a, v) => a + Math.abs(v ?? 0), 0);
-    const picked = loaded.series.length > MOST ? [...loaded.series].sort((a, b) => total(b) - total(a)).slice(0, MOST) : loaded.series;
+    const sorted = loaded.series.length > MOST ? [...loaded.series].sort((a, b) => total(b) - total(a)) : loaded.series;
+    const batch = (data.batch ?? 0) * MOST < sorted.length ? data.batch ?? 0 : 0;
+    const picked = sorted.slice(batch * MOST, (batch + 1) * MOST);
     const results = [];
     picked.forEach((series, i) => {
       self.postMessage({ id, progress: `Testing ${i + 1} of ${picked.length}: ${series.name}` });
-      const result = analyse(series, run);
+      const result = analyse(series, { ...run, dateOrder: loaded.settings.dateOrder });
       const labels = series.values.map((_, k) => labelOf(series, k));
       const ahead = result.forecast.map(f => labelOf(series, result.offset + result.n - 1 + f.step));
       results.push({ series, result, labels, ahead });
     });
-    self.postMessage({ ...base, done: true, results, left: loaded.series.length - picked.length });
+    self.postMessage({ ...base, done: true, results, names: sorted.map(s => s.name), batch, most: MOST });
   } catch (error) {
     self.postMessage({ ...asked, id, done: true, error: error.message });
   }

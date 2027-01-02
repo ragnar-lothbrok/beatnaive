@@ -1,10 +1,12 @@
 // The page. All the work happens in src/worker.js; this file only shows things.
 
-import { fmt } from './backtest.js';
-import { toCSV } from './export.js';
+import { fmt, LAST_SEASON } from './backtest.js';
+import { UNITS as UNIT, COARSER } from './load.js';
+import { toCSV, summaryText } from './export.js';
 import { runOut } from './stock.js';
 import { drawChart } from './chart.js';
 import { drawTrack } from './track.js';
+import { KNOWN_EVENTS } from './events.js';
 
 const $ = id => document.getElementById(id);
 export function h(tag, props = {}, ...kids) {
@@ -26,10 +28,12 @@ const SAMPLES = [
   ['weekly-visitors.csv', 'Weekly visitors'],
   ['new-product-short-history.csv', 'New product, 8 months'],
 ];
-const UNIT = { daily: ['day', 'days'], weekly: ['week', 'weeks'], monthly: ['month', 'months'] };
 
-const state = { text: null, bytes: null, fileName: '', load: {}, run: {}, answer: null, picked: 0, jobs: 0, stockSteps: null, onHand: '', leadTime: '', sample: null };
+const state = { text: null, bytes: null, fileName: '', load: {}, run: {}, answer: null, picked: 0, jobs: 0, stockSteps: null, stock: {}, batch: 0, sample: null, events: [] };
 let worker = null;
+
+// Slow sellers are judged by the root of the mean squared miss; everything else by the plain average.
+const missName = r => (r.measure === 'rms' ? 'typical miss' : 'average miss');
 
 function start() {
   if (worker) worker.terminate(); // a newer request replaces an unfinished one
@@ -44,6 +48,7 @@ function start() {
       return showError(data.error);
     }
     state.answer = data;
+    state.batch = data.batch ?? 0;
     render();
   };
   worker.onerror = e => showError(`Something went wrong while working on the file: ${e.message ?? 'unknown error'}`);
@@ -53,7 +58,7 @@ function start() {
   $('results').hidden = false;
   $('busy').hidden = false;
   $('busy').textContent = 'Reading the file…';
-  worker.postMessage({ id: ++state.jobs, text: state.text, bytes: state.bytes, load: { ...state.load, today }, run: state.run });
+  worker.postMessage({ id: ++state.jobs, text: state.text, bytes: state.bytes, load: { ...state.load, today }, run: state.run, batch: state.batch });
 }
 
 function showError(message) {
@@ -65,10 +70,10 @@ function showError(message) {
 
 function open(content, name, sample = null) {
   const bytes = typeof content === 'string' ? null : content;
-  Object.assign(state, { text: bytes ? null : content, bytes, fileName: name, load: {}, run: {}, answer: null, picked: 0, stockSteps: null, onHand: '', leadTime: '', sample });
+  Object.assign(state, { text: bytes ? null : content, bytes, fileName: name, load: {}, run: {}, answer: null, picked: 0, stockSteps: null, stock: {}, batch: 0, sample, events: [] });
   for (const b of $('samples').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.textContent === sample));
   $('setup').hidden = true;
-  $('check-box').open = $('options').open = false;
+  $('check-box').open = $('options').open = $('events-box').open = false;
   $('all').replaceChildren(); $('one').replaceChildren();
   start();
 }
@@ -140,7 +145,7 @@ function renderSetup(a) {
     options.map(([v, label]) => h('label', {}, h('input', { type: 'radio', name, value: v, checked: current === v, onchange: () => onpick(v) }), ' ', label)));
   const dateQuestion = a.questions.find(q => q.kind === 'dateOrder');
   if (dateQuestion || state.load.dateOrder)
-    questions.append(radios('order', dateQuestion?.text ?? 'Dates such as 03/04/2026 could be read two ways.', [['dmy', 'Day first (3 April)'], ['mdy', 'Month first (4 March)']], state.load.dateOrder, v => setLoad('dateOrder', v)));
+    questions.append(radios('order', (dateQuestion ? `How should ${dateQuestion.example} be read?` : null) ?? 'Dates such as 03/04/2026 could be read two ways.', [['dmy', `Day first (${dateQuestion?.readings.dmy ?? '3 April'})`], ['mdy', `Month first (${dateQuestion?.readings.mdy ?? '4 March'})`]], state.load.dateOrder, v => setLoad('dateOrder', v)));
   const gapQuestion = a.questions.find(q => q.kind === 'gap');
   if (gapQuestion || state.load.gap) {
     const unit = UNIT[a.settings?.native]?.[0] ?? 'period';
@@ -179,13 +184,15 @@ function renderSetup(a) {
       } }, 'Put back'))))));
   if (a.notes.length || a.unclosedQuote) check.append(h('ul', {}, [...a.notes, a.unclosedQuote ? 'A quote mark in the file is never closed, so the end of the file may have been read wrongly.' : null].filter(Boolean).map(n => h('li', {}, n))));
 
+  renderEvents(a);
+
   // Columns and options
   const fields = $('fields');
   fields.replaceChildren();
   const columns = a.headers.map(name => [name, name]);
   const values = state.load.values ?? a.columns.values;
   if (a.sheets?.length > 1) fields.append(choice('Sheet', `This workbook has ${a.sheets.length} sheets.`, a.sheets.map(name => [name, name]), a.sheet, v => {
-    state.load = { sheet: v }; state.run = {}; state.picked = 0; state.stockSteps = null; start();
+    state.load = { sheet: v }; state.run = {}; state.events = []; state.picked = 0; state.batch = 0; state.stockSteps = null; start();
   }));
   fields.append(
     choice('Date column', null, a.columns.date ? columns : [['', 'Choose a column'], ...columns], a.columns.date ?? '', v => setLoad('date', v)),
@@ -199,12 +206,11 @@ function renderSetup(a) {
     choice('Product column', 'For files with one row per date and product.', [['', 'None'], ...columns.filter(([n]) => n !== a.columns.date)], a.columns.product ?? '', v => { state.load.product = v === '' ? null : v; delete state.load.values; start(); }),
   );
   if (a.settings) {
-    const native = a.settings.native, order = ['daily', 'weekly', 'monthly'];
-    const every = order.filter(e => order.indexOf(e) >= order.indexOf(native) && !(native === 'weekly' && e === 'monthly'));
+    const native = a.settings.native, every = COARSER[native];
     const unit = UNIT[a.settings.every];
     const r = a.results[0]?.result;
     fields.append(
-      choice('Forecast by', `The file is ${native}.`, every.map(e => [e, { daily: 'Day', weekly: 'Week', monthly: 'Month' }[e]]), a.settings.every, v => { delete state.run.horizon; delete state.run.season; state.stockSteps = null; setLoad('every', v); }),
+      choice('Forecast by', `The file is ${native}.`, every.map(e => [e, UNIT[e][0][0].toUpperCase() + UNIT[e][0].slice(1)]), a.settings.every, v => { delete state.run.horizon; delete state.run.season; state.stockSteps = null; setLoad('every', v); }),
       number('How far ahead', `In ${unit[1]}. Testing is done at this distance.`, state.run.horizon, r ? String(r.horizon) : '', 1, 366, v => { state.stockSteps = null; setRun('horizon', v); }),
       number('Season length', `${unit[1][0].toUpperCase() + unit[1].slice(1)} in one repeat of the pattern. 1 means no season.`, state.run.season, r ? String(r.season) : '', 1, 400, v => setRun('season', v)),
       choice('Range', 'A 95% range needs 39 test points.', [['0.8', '80%'], ['0.95', '95%']], String(state.run.level ?? 0.8), v => setRun('level', Number(v))),
@@ -221,12 +227,62 @@ function renderSetup(a) {
   if (a.questions.length) $('check-box').open = true;
 }
 
+// ---- festivals and special dates ----
+function useEvents() {
+  const ready = state.events.filter(e => String(e.dates).trim());
+  setRun('events', ready.length ? ready : undefined);
+}
+for (const [key, known] of [...Object.entries(KNOWN_EVENTS), ['own', null]])
+  $('add-event').append(h('button', { class: 'plain', type: 'button', onclick: () => {
+    const last = state.answer?.preview[0], years = [last?.first, last?.last].map(x => Number(String(x ?? '').slice(0, 4)));
+    // Only the years that matter: those in the file and the two after it.
+    const dates = known ? known.dates.filter(d => !(years[0] > 0) || (Number(d.slice(0, 4)) >= years[0] - 1 && Number(d.slice(0, 4)) <= years[1] + 2)) : [];
+    state.events.push({ name: known?.name ?? '', dates: dates.join(', '), before: known?.before ?? 0, after: 0, check: key === 'diwali' || key === 'eid' });
+    if (known) useEvents(); else renderEvents(state.answer);
+  } }, known ? `Add ${known.name}` : 'Add your own'));
+
+function renderEvents(a) {
+  const box = $('events');
+  box.replaceChildren();
+  $('events-box').hidden = !a.settings;
+  $('events-title').textContent = state.events.length ? `Festivals and special dates (${state.events.length} marked)` : 'Festivals and special dates';
+  const shown = a.results?.[state.picked]?.result;
+  state.events.forEach((event, i) => {
+    const set = (key, value) => { event[key] = value; useEvents(); };
+    const field = (label, control) => h('div', { class: 'field' }, h('label', { for: control.id }, label), control);
+    const days = (key, label) => field(label, h('input', { id: `event-${i}-${key}`, type: 'number', min: 0, max: 60, step: 1, value: String(event[key]), onchange: e => set(key, e.target.value) }));
+    const used = state.run.events?.indexOf(event) ?? -1, found = shown?.events?.[used];
+    box.append(h('fieldset', { class: 'event' }, h('legend', {}, event.name || 'Your own dates'),
+      h('div', {}, field('Name', h('input', { id: `event-${i}-name`, type: 'text', value: event.name, placeholder: 'For example Summer sale', onchange: e => set('name', e.target.value) })),
+        h('div', { class: 'days' }, days('before', 'Days before'), days('after', 'Days after'))),
+      h('div', { class: 'field' }, h('label', { for: `event-${i}-dates` }, 'Dates, past and coming'),
+        h('textarea', { id: `event-${i}-dates`, rows: 3, spellcheck: false, value: event.dates, placeholder: '2024-10-31, 2025-10-20', onchange: e => set('dates', e.target.value) }),
+        event.check && h('small', {}, 'The moon decides these dates and they can differ by a day from place to place. Check them.')),
+      h('button', { class: 'plain', type: 'button', onclick: () => { state.events.splice(i, 1); useEvents(); } }, 'Remove'),
+      found && h('p', { class: 'found' }, eventLine(found))));
+  });
+}
+const percent = v => (Math.abs(v) < 0.005 ? 'no change' : `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)}%`);
+const eventLine = e => (e.effect === null ? `${e.name}: no marked date falls inside the history, so its effect is not known.`
+  : `${e.name}: ${percent(e.effect)} on the numbers when it falls wholly in one period, from ${e.past} marked period${e.past === 1 ? '' : 's'} in the past. ${e.ahead.length ? 'It falls in this forecast.' : 'It does not fall in this forecast.'}`);
+
 // ---- results ----
 const RESULT = {
   reference: ['The simple method to beat', ''], better: ['Clearly better', 'yes'], notClear: ['Not clearly better', ''], worse: ['No better', ''],
   tooFew: ['Too few test points', ''], baseline: ['', ''],
 };
 const versus = v => (v === null ? '' : Math.abs(v - 1) < 0.005 ? 'same' : v < 1 ? `${Math.round((1 - v) * 100)}% less` : `${Math.round((v - 1) * 100)}% more`);
+
+// Stock in hand and delivery time, kept for each series by name while the page is open.
+const stockOf = name => (state.stock[name] ??= { onHand: '', leadTime: '' });
+function stockNumbers(name) {
+  const { onHand, leadTime } = stockOf(name), lead = Math.round(Number(leadTime));
+  return onHand !== '' && Number(onHand) >= 0 ? { onHand: Number(onHand), leadTime: lead >= 1 ? lead : undefined } : null;
+}
+function outOf({ series, result, ahead }, format) {
+  const stock = stockNumbers(series.name);
+  return stock && stock.onHand > 0 && result.forecast.length ? runOut(result, stock.onHand, { leadTime: stock.leadTime, labels: ahead, format }) : null;
+}
 
 function render() {
   const a = state.answer;
@@ -239,24 +295,41 @@ function render() {
   state.picked = Math.min(state.picked, a.results.length - 1);
   const n = v => fmt(v, a.indian);
 
+  // More series than are done in one go: choose which ones, or find one by name.
+  if (a.names.length > a.most) {
+    const groups = Array.from({ length: Math.ceil(a.names.length / a.most) }, (_, i) => [String(i), `${i * a.most + 1} to ${Math.min(a.names.length, (i + 1) * a.most)}${i ? '' : ' (the largest)'}`]);
+    const go = (batch, picked) => { state.picked = picked; if (batch === a.batch) render(); else { state.batch = batch; start(); } };
+    const find = h('input', { id: 'find-series', type: 'text', autocomplete: 'off', onchange: e => {
+      const wanted = e.target.value.trim().toLowerCase();
+      if (!wanted) return;
+      const exact = a.names.findIndex(x => x.toLowerCase() === wanted), i = exact >= 0 ? exact : a.names.findIndex(x => x.toLowerCase().includes(wanted));
+      if (i < 0) { $('find-none').textContent = `No series has "${e.target.value.trim()}" in its name.`; return; }
+      go(Math.floor(i / a.most), i % a.most);
+    } });
+    find.setAttribute('list', 'series-names');
+    all.append(h('div', { class: 'which' }, choice('Series shown', `The file has ${a.names.length}. They are forecast ${a.most} at a time, largest first.`, groups, String(a.batch), v => go(Number(v), 0)),
+      h('div', { class: 'field' }, h('label', { for: 'find-series' }, 'Find a series'), find, h('datalist', { id: 'series-names' }, a.names.map(x => h('option', { value: x }))), h('small', { id: 'find-none', role: 'status' }, ''))));
+  }
+
   if (a.results.length > 1) {
     const rows = a.results.map(({ series, result }, i) => h('tr', { class: i === state.picked ? 'picked' : '' },
       h('td', {}, h('button', { class: 'plain', type: 'button', 'aria-pressed': String(i === state.picked), onclick: () => { state.picked = i; state.stockSteps = null; render(); } }, series.name)),
       h('td', {}, result.verdict.headline), h('td', { class: 'num' }, n(result.totals.at(-1).value)),
-      h('td', { class: 'num' }, result.range.level ? `${n(result.totals.at(-1).low)} to ${n(result.totals.at(-1).high)}` : 'no range')));
+      h('td', { class: 'num' }, result.range.level ? `${n(result.totals.at(-1).low)} to ${n(result.totals.at(-1).high)}` : 'no range'),
+      h('td', { class: 'num' }, h('input', { type: 'number', min: 0, value: stockOf(series.name).onHand, 'aria-label': `In hand: ${series.name}`, onchange: e => { stockOf(series.name).onHand = e.target.value; render(); } })),
+      h('td', { class: 'num' }, (o => (!o ? '' : o.likely === null ? 'later than this' : a.results[i].ahead[o.likely - 1]))(outOf(a.results[i], n)))));
     const r0 = a.results[0].result;
     all.append(h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Series'), h('th', {}, 'Verdict'),
-      h('th', { class: 'num' }, `Next ${r0.horizon} ${UNIT[r0.every][1]}`), h('th', { class: 'num' }, 'Range'))), h('tbody', {}, rows))));
-    if (a.left) all.append(h('p', { class: 'quiet' }, `${a.left} more series were not forecast. Only the ${a.results.length} largest are done in one go.`));
+      h('th', { class: 'num' }, `Next ${r0.horizon} ${UNIT[r0.every][1]}`), h('th', { class: 'num' }, 'Range'), h('th', { class: 'num' }, 'In hand'), h('th', { class: 'num' }, 'May run out'))), h('tbody', {}, rows))));
   }
 
   const { series, result: r, labels, ahead } = a.results[state.picked];
   const unit = UNIT[r.every], chosen = r.methods.find(m => m.id === r.chosen);
   if (a.results.length > 1) one.append(h('h3', {}, series.name));
   one.append(h('p', { class: 'verdict' }, r.verdict.headline), h('p', { class: 'why' }, r.verdict.detail));
-  const seasonalName = r.every === 'daily' ? 'last week' : 'last year';
+  const seasonalName = LAST_SEASON[r.every] ?? 'last year';
   if (r.methods.length) one.append(drawTrack(r, n), h('p', { class: 'track-key' },
-    h('span', { class: 'post' }, 'Winning post: a forecast with no miss. The distance from it is the average miss, shown at the right.'),
+    h('span', { class: 'post' }, 'Winning post: a forecast with no miss. The distance from it is the ' + missName(r) + ', shown at the right.'),
     r.reference && h('span', { class: 'beat' }, 'The line to beat: the best simple method.')));
   if (!r.forecast.length) return;
 
@@ -267,8 +340,12 @@ function render() {
   const spread = h('div', { class: 'spread' }, picture);
   one.append(spread);
   picture.append(chart, h('div', { class: 'legend' }, h('span', { class: 'past' }, 'Past'), h('span', { class: 'future' }, `Forecast (${chosen.name})`),
-    level && h('span', { class: 'band' }, `${level} range`), r.unusual.length > 0 && h('span', { class: 'odd' }, 'Worth a look')));
-  drawChart(chart, { labels, values: series.values, ahead, forecast: r.forecast, unusual: r.unusual, format: n, season: r.season, title: `${series.name}: past numbers and forecast` });
+    level && h('span', { class: 'band' }, `${level} range`), r.events.length > 0 && h('span', { class: 'marked' }, 'Marked dates'), r.unusual.length > 0 && h('span', { class: 'odd' }, 'Worth a look')));
+  drawChart(chart, { labels, values: series.values, ahead, forecast: r.forecast, unusual: r.unusual, marked: r.events.flatMap(e => [...e.marked, ...e.ahead.map(k => r.offset + r.n - 1 + k)]), format: n, season: r.season, title: `${series.name}: past numbers and forecast` });
+  if (r.events.length) picture.append(h('ul', {}, r.events.map(e => h('li', {}, eventLine(e)))));
+  if (r.eventTest) picture.append(h('p', {}, r.eventTest.miss < 0.995 * r.eventTest.without
+    ? `Marking the dates helped: in testing the ${missName(r)} was ${n(r.eventTest.miss)} with them and ${n(r.eventTest.without)} without.`
+    : `Marking the dates did not help in testing: the ${missName(r)} was ${n(r.eventTest.miss)} with them and ${n(r.eventTest.without)} without. That can also mean no marked date fell inside the test points.`));
   if (r.range.reason) picture.append(h('p', { class: 'quiet' }, r.range.reason));
   if (level) picture.append(h('p', { class: 'quiet' }, `The range comes from how far this method missed in testing, at each distance ahead. `,
     r.range.coverage !== null ? `Ranges built the same way from earlier misses held ${Math.round(r.range.coverage * 100)}% of the time on later test points (${r.range.checked} checks).`
@@ -276,10 +353,9 @@ function render() {
 
   // stock view
   const steps = Math.min(state.stockSteps ?? r.horizon, r.horizon), t = r.totals[steps - 1];
-  const onHand = state.onHand === '' ? null : Number(state.onHand);
+  const mine = stockOf(series.name), onHand = mine.onHand === '' ? null : Number(mine.onHand);
   const need = v => Math.max(0, v - (onHand ?? 0));
-  const lead = state.leadTime === '' ? undefined : Math.round(Number(state.leadTime));
-  const out = onHand !== null && onHand > 0 ? runOut(r, onHand, { leadTime: lead >= 1 ? lead : undefined, labels: ahead, format: n }) : null;
+  const out = outOf(a.results[state.picked], n);
   const stock = h('div', { class: 'stock' }, h('h3', {}, 'How much you may need'),
     h('p', { class: 'big' }, level
       ? `Over the next ${steps} ${unit[steps === 1 ? 0 : 1]} you may need between ${n(t.low)} and ${n(t.high)}. The middle estimate is ${n(t.value)}.`
@@ -287,10 +363,10 @@ function render() {
     onHand !== null && onHand > 0 && h('p', {}, level ? `With ${n(onHand)} in hand, that leaves between ${n(need(t.low))} and ${n(need(t.high))} to get.` : `With ${n(onHand)} in hand, that leaves about ${n(need(t.value))} to get.`),
     h('div', { class: 'asks' }, h('label', {}, `${unit[1][0].toUpperCase() + unit[1].slice(1)} to cover `, h('select', { onchange: e => { state.stockSteps = Number(e.target.value); render(); } },
       r.totals.map(x => h('option', { value: String(x.steps), selected: x.steps === steps }, String(x.steps))))),
-    h('label', {}, 'Already in hand ', h('input', { type: 'number', min: 0, value: state.onHand, onchange: e => { state.onHand = e.target.value; render(); } })),
-    h('label', {}, `${unit[1][0].toUpperCase() + unit[1].slice(1)} an order takes to arrive `, h('input', { type: 'number', min: 1, max: 366, step: 1, value: state.leadTime, onchange: e => { state.leadTime = e.target.value; render(); } }))),
+    h('label', {}, 'Already in hand ', h('input', { type: 'number', min: 0, value: mine.onHand, onchange: e => { mine.onHand = e.target.value; render(); } })),
+    h('label', {}, `${unit[1][0].toUpperCase() + unit[1].slice(1)} an order takes to arrive `, h('input', { type: 'number', min: 1, max: 366, step: 1, value: mine.leadTime, onchange: e => { mine.leadTime = e.target.value; render(); } }))),
     out && h('div', { class: 'run-out' }, out.text.map(line => h('p', {}, line))),
-    onHand === null && state.leadTime !== '' && h('p', { class: 'quiet' }, 'Type what you have in hand to see when it may run out.'),
+    onHand === null && mine.leadTime !== '' && h('p', { class: 'quiet' }, 'Type what you have in hand to see when it may run out.'),
     h('p', { class: 'quiet' }, level ? `About one time in ${Math.round(1 / (1 - r.range.level))} the real total should fall outside this range, and more often if something changes that the past did not show. Delivery time and how much risk of running out you accept are for you to add.` : 'Treat this as a rough guide only.'));
   spread.append(stock);
 
@@ -300,7 +376,10 @@ function render() {
   table.append(h('h3', {}, 'Forecast'), h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, unit[0][0].toUpperCase() + unit[0].slice(1)), h('th', { class: 'num' }, 'Forecast'),
     level && h('th', { class: 'num' }, `${level} range`), h('th', { class: 'num' }, 'Total so far'))),
   h('tbody', {}, r.forecast.map((f, i) => h('tr', {}, h('td', {}, ahead[i]), h('td', { class: 'num' }, n(f.value)), level && h('td', { class: 'num' }, `${n(f.low)} to ${n(f.high)}`), h('td', { class: 'num' }, n(r.totals[i].value))))))));
-  table.append(h('p', {}, h('button', { type: 'button', onclick: download }, a.results.length > 1 ? `Download all ${a.results.length} forecasts (CSV)` : 'Download the forecast (CSV)')));
+  table.append(h('p', {}, h('button', { type: 'button', onclick: download }, a.results.length > 1 ? `Download all ${a.results.length} forecasts (CSV)` : 'Download the forecast (CSV)'),
+    ' ', h('button', { class: 'plain', type: 'button', onclick: () => copy(summaryText(series, r, { format: n, stock: stockNumbers(series.name) })) }, 'Copy as text'),
+    h('button', { class: 'plain', type: 'button', onclick: () => window.print() }, 'Print or save as PDF')),
+  h('div', { id: 'copied', role: 'status' }));
   const settings = Object.entries(r.settings ?? {}).map(([k, v]) => `${k} ${v}`).join(', ');
   table.append(h('p', { class: 'quiet' }, `Method: ${chosen.name}${settings ? ` (${settings})` : ''}. Season length ${r.season}. Tested ${r.horizon} ${unit[r.horizon === 1 ? 0 : 1]} ahead at ${chosen.tests} points in the past.`));
 
@@ -308,8 +387,8 @@ function render() {
   const tests = h('div', { class: 'block methods' });
   one.append(tests);
   tests.append(h('h3', {}, 'How each method did in testing'),
-    h('p', { class: 'quiet' }, `Each method forecast ${r.horizon} ${unit[r.horizon === 1 ? 0 : 1]} ahead from ${r.tests} points in the past, seeing only the numbers before each point. "Average miss" is in your own units. MASE compares the miss with repeating ${seasonalName} inside the earlier data: below 1 is better than that.`),
-    h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Method'), h('th', { class: 'num' }, 'Average miss'), h('th', { class: 'num' }, 'MASE'),
+    h('p', { class: 'quiet' }, `Each method forecast ${r.horizon} ${unit[r.horizon === 1 ? 0 : 1]} ahead from ${r.tests} points in the past, seeing only the numbers before each point. ${r.measure === 'rms' ? 'This item often sells nothing, so methods are compared by typical miss (the root of the mean squared miss), which does not reward forecasting too low. "Typical miss"' : '"Average miss"'} is in your own units. MASE compares the miss with repeating ${seasonalName} inside the earlier data: below 1 is better than that.`),
+    h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Method'), h('th', { class: 'num' }, r.measure === 'rms' ? 'Typical miss' : 'Average miss'), h('th', { class: 'num' }, 'MASE'),
       h('th', { class: 'num' }, `Against repeating ${seasonalName}`), h('th', { class: 'num' }, 'Test points'), h('th', {}, 'Result'))),
     h('tbody', {}, r.methods.map(m => {
       const [text, cls] = RESULT[m.result] ?? ['', ''];
@@ -319,7 +398,7 @@ function render() {
         h('td', { class: 'num' }, m.id === 'seasonal' ? '' : versus(m.vsSeasonal)), h('td', { class: 'num' }, m.tests ? String(m.tests) : ''),
         h('td', {}, m.result === 'notTested' ? `Not tested: ${m.reason}` : text && h('span', { class: `tag ${cls}` }, text), used && h('span', { class: 'tag' }, 'Used')));
     })))));
-  if (r.verdict.kind === 'better') tests.append(h('p', { class: 'quiet' }, 'A model is called clearly better only when its average miss is at least 5% smaller and the gap is bigger than chance usually gives across the test points.'));
+  if (r.verdict.kind === 'better') tests.append(h('p', { class: 'quiet' }, 'A model is called clearly better only when its miss is at least 5% smaller and the gap is bigger than chance usually gives across the test points.'));
 
   // unusual points
   odd.append(h('h3', {}, 'Unusual points'));
@@ -332,8 +411,17 @@ function render() {
   if (r.notes.length) odd.append(h('h3', {}, 'Notes'), h('ul', {}, r.notes.map(x => h('li', {}, x))));
 }
 
+// Copies, or where the browser refuses, shows the text selected so it can be copied by hand.
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); $('copied').replaceChildren(h('p', {}, 'Copied. Paste it into a message or a note.')); } catch {
+    const box = h('textarea', { id: 'copy-text', rows: 10, readonly: true }, text);
+    $('copied').replaceChildren(h('label', { for: 'copy-text' }, 'The browser did not allow copying. Copy this text yourself:'), box);
+    box.focus(); box.select();
+  }
+}
+
 function download() {
-  const csv = toCSV(state.answer.results.map(x => [x.series, x.result]));
+  const csv = toCSV(state.answer.results.map(x => [x.series, x.result, stockNumbers(x.series.name)]));
   const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
   const link = h('a', { href: url, download: `forecast-${state.fileName.replace(/\.[^.]*$/, '').replace(/[^\w.-]+/g, '_') || 'data'}.csv` });
   document.body.append(link);

@@ -49,7 +49,8 @@ test('date order: decided by the whole column, and asked when it cannot be known
   const asked = load('date,sales\n03/04/2026,5\n04/04/2026,6\n05/04/2026,7\n');
   assert.equal(asked.series.length, 0);
   assert.equal(asked.questions[0].kind, 'dateOrder');
-  assert.match(asked.questions[0].text, /2026-04-03.*2026-03-04/);
+  assert.match(asked.questions[0].text, /3 April 2026 \(day first\) or 4 March 2026 \(month first\)/);
+  assert.deepEqual([asked.preview, asked.settings, asked.indian], [[], null, false], 'the same shape as any other answer');
   const dmy = load('date,sales\n03/04/2026,5\n04/04/2026,6\n05/04/2026,7\n', { dateOrder: 'dmy' });
   assert.equal(dmy.series[0].every, 'daily');
   assert.equal(labelOf(dmy.series[0], 0), '2026-04-03');
@@ -61,8 +62,10 @@ test('spacing: daily, weekly and monthly are detected', () => {
   assert.equal(detectSpacing([0, 1, 2, 3, 5]), 'daily');
   assert.equal(detectSpacing([0, 7, 14, 28]), 'weekly');
   assert.equal(detectSpacing(['2026-01-31', '2026-02-28', '2026-03-31'].map(s => parseDate(s))), 'monthly');
-  assert.equal(detectSpacing(['2026-01-01', '2026-04-01', '2026-07-01'].map(s => parseDate(s))), null);
-  assert.throws(() => load('date,sales\n2026-01-01,1\n2026-04-01,2\n2026-07-01,3\n'), /daily, weekly or monthly/);
+  assert.equal(detectSpacing(['2026-01-01', '2026-04-01', '2026-07-01'].map(s => parseDate(s))), 'quarterly');
+  assert.equal(detectSpacing(['2024-04-01', '2025-04-01', '2026-04-01'].map(s => parseDate(s))), 'yearly');
+  assert.equal(detectSpacing(['2026-01-01', '2026-03-01', '2026-05-01'].map(s => parseDate(s))), null);
+  assert.throws(() => load('date,sales\n2026-01-01,1\n2026-03-01,2\n2026-05-01,3\n'), /not evenly spaced/);
 });
 
 test('gaps are never filled silently: the user is asked, and both answers work', () => {
@@ -161,4 +164,70 @@ test('pasted cells: tabs between cells, with numbers and dates as the spreadshee
   const fromRows = tableFromRows([['Date', 'Shop sales', 'Note'], [' 01-Jan-2026 ', '1,23,456', null], [], ['02-Jan-2026', '98,500.50', 'market day, busy'], ['03-Jan-2026', '₹ 1,02,000']]);
   assert.deepEqual(buildSeries(fromRows, {}).series, loaded.series);
   assert.equal(fromRows.unclosedQuote, false);
+});
+
+test('separator: one that is only inside some cells does not split the file', () => {
+  const read = text => parseCSV(text).delimiter;
+  assert.equal(read('Date,Note,Sales\n2024-01-01,tea; milk,5\n2024-01-02,,6\n'), ',');
+  assert.equal(read('Date,Note,Sales\n2024-01-01,a\tb,5\n'), ',');
+  assert.equal(read('Date;Sales\n2024-01-01;1,5\n\n2024-01-02;2,5\n'), ';');
+  assert.equal(read('Date\tSales\r\n2024-01-01\t1,500\r\n'), '\t');
+  assert.equal(read('Date|Sales\n2024-01-01|1\n'), '|');
+  assert.equal(read('Date;Sales'), ';');
+  assert.equal(read('"a;b",c\n"d;e",f'), ',');
+  assert.equal(read(''), ',');
+});
+
+test('quarters: read in several layouts, keep an uneven first month, and add up from months', () => {
+  for (const cells of [['2024-Q1', '2024-Q2', '2024-Q3', '2024-Q4'], ['Q1 2024', 'Q2 2024', 'Q3 2024', 'Q4 2024'], ['2024-01-01', '2024-04-01', '2024-07-01', '2024-10-01'], ['31/03/2024', '30/06/2024', '30/09/2024', '31/12/2024']]) {
+    const s = load('Quarter,Sales\n' + cells.map((c, i) => `${c},${i + 1}`).join('\n')).series[0];
+    assert.equal(s.every, 'quarterly', cells[0]);
+    assert.deepEqual(s.values, [1, 2, 3, 4], cells[0]);
+  }
+  const s = load('Quarter,Sales\n2024-Q1,1\n2024-Q2,2\n2024-Q4,4\n', { gap: 'missing' }).series[0];
+  assert.deepEqual([s.values, labelOf(s, 0), labelOf(s, 2), labelOf(s, 4)], [[1, 2, null, 4], '2024-Q1', '2024-Q3', '2025-Q1']);
+  // Quarters that start in February keep their own months.
+  const odd = load('Quarter start,Sales\n2024-02-01,1\n2024-05-01,2\n2024-08-01,3\n2024-11-01,4\n').series[0];
+  assert.deepEqual([odd.values, labelOf(odd, 0), labelOf(odd, 3), labelOf(odd, 4)], [[1, 2, 3, 4], '2024-02', '2024-11', '2025-02']);
+  const months = 'Month,Sales\n' + Array.from({ length: 14 }, (_, i) => `${2024 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')},${i + 1}`).join('\n');
+  const q = load(months, { every: 'quarterly' });
+  assert.deepEqual(q.series[0].values, [6, 15, 24, 33], 'January and February 2025 are only part of a quarter');
+  assert.deepEqual(q.series[0].issues.droppedLast, { label: '2025-Q1', value: 27 });
+  assert.deepEqual(load(months, { every: 'quarterly', repeats: 'mean' }).series[0].values, [2, 5, 8, 11]);
+});
+
+test('years: a column of bare years is read as years, but sales of 2,019 are not', () => {
+  const s = load('Year,Sales\n2019,2020\n2020,2021\n2021,2035\n2022,2040\n').series[0];
+  assert.deepEqual([s.name, s.every, s.values, labelOf(s, 0), labelOf(s, 4)], ['Sales', 'yearly', [2020, 2021, 2035, 2040], '2019', '2023']);
+  const year = load('Year ending,Sales\n2022-03-31,5\n2023-03-31,6\n2024-03-31,7\n').series[0];
+  assert.deepEqual([year.every, year.values, labelOf(year, 0)], ['yearly', [5, 6, 7], '2022-03 year']);
+  assert.deepEqual(load('Year,Sales\n2019,1\n2020,2\n2021,3\n2022,4\n', { leaveOut: ['2020'] }).series[0].values, [1, null, 3, 4]);
+  const daily = load('Date,Sales\n' + days('2022-12-30', 400).map(d => `${d},1`).join('\n'), { every: 'yearly' }).series[0];
+  assert.deepEqual([daily.values, labelOf(daily, 0)], [[365], '2023']);
+});
+
+test('hours: on-the-hour rows are hourly, bills with a time of day stay daily', () => {
+  const hour = i => `${isoDay(20000 + Math.floor(i / 24))} ${String(i % 24).padStart(2, '0')}:00`;
+  const rows = Array.from({ length: 72 }, (_, i) => i).filter(i => i !== 30).map(i => `${hour(i)},${i}`).join('\n');
+  const asked = load('Time,Visits\n' + rows);
+  assert.match(asked.questions[0].text, /^1 hour has no number \(for example .* 06:00\)/);
+  const s = load('Time,Visits\n' + rows, { gap: 'missing' }).series[0];
+  assert.deepEqual([s.every, s.values.length, s.values[30], s.values[71], labelOf(s, 72)], ['hourly', 72, null, 71, `${isoDay(20003)} 00:00`]);
+  assert.deepEqual(load('Time,Visits\n' + rows, { gap: 'zero', every: 'daily' }).series[0].values, [276, 852 - 30, 1428]);
+  const left = load('Time,Visits\n' + rows, { gap: 'missing', leaveOut: [hour(5)] }).series[0];
+  assert.deepEqual([left.values[4], left.values[5], left.values[6]], [4, null, 6]);
+  const pm = 'Time,Visits\n' + Array.from({ length: 48 }, (_, i) => `${1 + Math.floor(i / 24)}/13/2024 ${(i % 12) || 12}:00 ${i % 24 < 12 ? 'AM' : 'PM'},${i}`.replace(/^(\d)\/13/, (_, d) => `1/${12 + Number(d)}`)).join('\n');
+  assert.deepEqual(load(pm).series[0].values, Array.from({ length: 48 }, (_, i) => i));
+  const bills = 'Date,Amount\n' + days('2024-01-01', 30).flatMap(d => [`${d} 10:12,5`, `${d} 17:45,6`]).join('\n');
+  const b = load(bills).series[0];
+  assert.deepEqual([b.every, b.values.length, b.values[0]], ['daily', 30, 11]);
+});
+
+test('spacings: every allowed step up adds up to the same total', () => {
+  const text = 'Date,Sales\n' + days('2023-01-01', 731).map((d, i) => `${d},${i % 9}`).join('\n');
+  const total = Array.from({ length: 731 }, (_, i) => i % 9).reduce((a, b) => a + b, 0);
+  for (const every of ['daily', 'monthly', 'quarterly', 'yearly']) assert.equal(load(text, { every }).series[0].values.reduce((a, b) => a + b, 0), total, every);
+  assert.throws(() => load(text, { every: 'hourly' }), /cannot be split into hourly/);
+  const weeks = 'Week,Sales\n' + [0, 7, 14, 21].map(i => `${isoDay(19000 + i)},1`).join('\n');
+  assert.throws(() => load(weeks, { every: 'quarterly' }), /some weeks fall in two months/);
 });
