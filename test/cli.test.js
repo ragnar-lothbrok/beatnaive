@@ -44,7 +44,9 @@ test('the page blocks requests to other sites and uses no browser storage', () =
   assert.match(policy, /default-src 'none'/);
   assert.match(policy, /connect-src 'self'/);
   assert.doesNotMatch(policy, /https?:|\*|unsafe/);
-  assert.doesNotMatch(html.replace(/<a href="https:\/\/github\.com\/ragnar-lothbrok\/beatnaive">/, ''), /(src|href)="(https?:)?\/\//);
+  // Links to the source and the page's own address load nothing. Nothing else may point outside.
+  const rest = html.replace(/<a href="https:\/\/github\.com\/ragnar-lothbrok\/beatnaive">/g, '').replace(/<link rel="canonical" href="[^"]+">/, '');
+  assert.doesNotMatch(rest, /(src|href)="(https?:)?\/\//);
   const sources = readdirSync(join(root, 'src'));
   assert.ok(sources.length >= 12);
   for (const file of sources) {

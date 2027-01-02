@@ -5,24 +5,52 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="description" content="What beatnaive does, who it is for and how its parts fit together.">
-<title>beatnaive docs</title>
+<title>Sales forecasting docs: how it works | beatnaive</title>
+<meta name="description" content="How beatnaive forecasts sales from a CSV or Excel file, tests nine methods on your own history, and decides if any of them beats repeating the past.">
+<link rel="canonical" href="https://ragnar-lothbrok.github.io/beatnaive/docs/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="beatnaive">
+<meta property="og:title" content="How beatnaive works">
+<meta property="og:description" content="How beatnaive forecasts sales from a CSV or Excel file, tests nine methods on your own history, and decides if any of them beats repeating the past.">
+<meta property="og:url" content="https://ragnar-lothbrok.github.io/beatnaive/docs/">
+<meta property="og:image" content="https://ragnar-lothbrok.github.io/beatnaive/docs/images/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Forecasting methods as runners on a track, each as far from the winning post as its average miss.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="How beatnaive works">
+<meta name="twitter:description" content="How beatnaive forecasts sales from a CSV or Excel file, tests nine methods on your own history, and decides if any of them beats repeating the past.">
+<meta name="twitter:image" content="https://ragnar-lothbrok.github.io/beatnaive/docs/images/social-card.png">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../theme.css">
 <link rel="stylesheet" href="docs.css">
 </head>
 <body>
-<nav class="top" aria-label="Docs"><div>
-  <strong>beatnaive</strong>
-  <a href="index.html" aria-current="page">Overview</a>
-  <a href="index.html#run">Run it locally</a>
-  <a href="file-format.html">File formats</a>
-  <a href="cli.html">Command line</a>
-  <a href="api.html">Engine API</a>
-  <a href="../">Open the tool</a>
-</div></nav>
+<header class="masthead">
+  <div class="row">
+    <a class="brand" href="../" aria-label="beatnaive, open the tool">beat<span>naive</span></a>
+    <nav aria-label="Site">
+      <a href="../">Open the tool</a>
+      <fieldset class="theme"><legend>Colours</legend>
+        <label><input type="radio" name="theme" id="theme-auto" checked>Auto</label>
+        <label><input type="radio" name="theme" id="theme-light">Light</label>
+        <label><input type="radio" name="theme" id="theme-dark">Dark</label>
+      </fieldset>
+    </nav>
+  </div>
+  <nav class="top" aria-label="Docs">
+    <a href="index.html" aria-current="page">Overview</a>
+    <a href="index.html#run">Run it locally</a>
+    <a href="file-format.html">File formats</a>
+    <a href="cli.html">Command line</a>
+    <a href="api.html">Engine API</a>
+  </nav>
+</header>
 <main>
-<h1>Is your forecast better than repeating the past?</h1>
+<h1>How beatnaive tests a sales forecast</h1>
 <p class="lead">beatnaive forecasts sales, or any other numbers, from a CSV or Excel file. Before it shows a forecast it tests every method on your own history and tells you plainly whether any of them beats what you could do with no tool at all.</p>
 <p>It runs in the browser. The file is read on your device and is never uploaded.</p>
+<figure><img src="screenshots/desktop-light.png" width="1440" height="1000" alt="The tool on a made-up shop: the headline says seasonal smoothing beats repeating last year, above a track showing how close each method came."><figcaption class="quiet">The tool on a made-up sample. Each runner is a forecasting method, and its distance from the red post is its average miss.</figcaption></figure>
 <p><a class="button" href="../">Open the tool</a> <a href="https://github.com/ragnar-lothbrok/beatnaive">Source on GitHub</a></p>
 
 <h2 id="who">Who it is for</h2>
@@ -102,7 +130,7 @@ cd beatnaive</code></pre></li>
     <tr><td>Excel</td><td><code>src/xlsx.js</code></td><td>Reading .xlsx workbooks</td></tr>
     <tr><td>Stock</td><td><code>src/stock.js</code></td><td>When stock in hand may run out</td></tr>
     <tr><td>Export</td><td><code>src/export.js</code></td><td>The CSV download</td></tr>
-    <tr><td>Page</td><td><code>index.html</code>, <code>src/app.js</code>, <code>src/chart.js</code>, <code>src/worker.js</code></td><td>The browser tool</td></tr>
+    <tr><td>Page</td><td><code>index.html</code>, <code>src/app.js</code>, <code>src/track.js</code>, <code>src/chart.js</code>, <code>src/worker.js</code></td><td>The browser tool</td></tr>
     <tr><td>Command line</td><td><code>bin/beatnaive.js</code></td><td>The same engine from a terminal</td></tr>
   </tbody>
 </table></div>

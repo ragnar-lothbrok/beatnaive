@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+  <rect width="1200" height="630" fill="#e9ebdf"/>
+  <g font-family="Rockwell, 'Roboto Slab', Georgia, serif" font-weight="700" fill="#171c17">
+    <text x="60" y="88" font-size="52" letter-spacing="-1.5">beat<tspan fill="#1b683a">naive</tspan></text>
+    <text x="60" y="206" font-size="62" letter-spacing="-1.5">Is your sales forecast better</text>
+    <text x="60" y="276" font-size="62" letter-spacing="-1.5">than repeating the past?</text>
+  </g>
+  <path d="M60 112H1140M60 119H1140" stroke="#171c17" stroke-width="2.5"/>
+  <rect x="0" y="322" width="1200" height="74" fill="#d3dfc8"/><rect x="0" y="396" width="1200" height="74" fill="#c6d5b9"/><rect x="0" y="470" width="1200" height="74" fill="#d3dfc8"/>
+  <path d="M0 322H1200M0 544H1200" stroke="#171c17" stroke-width="4"/>
+  <path d="M400 359H900M400 433H690M400 507H520" stroke="#7b8a73" stroke-width="3" stroke-dasharray="3 7"/>
+  <path d="M690 322V544" stroke="#171c17" stroke-width="3" stroke-dasharray="11 8"/>
+  <rect x="1096" y="322" width="10" height="222" fill="#b3261e"/>
+  <g font-family="'Avenir Next Condensed', 'Roboto Condensed', 'Arial Narrow', sans-serif" font-size="30" font-weight="700" fill="#171c17">
+    <text x="60" y="370">1  Seasonal smoothing</text><text x="60" y="444">2  Same month last year</text><text x="60" y="518">3  Last month</text>
+  </g>
+  <g stroke="#171c17" stroke-width="3">
+    <circle cx="900" cy="359" r="27" fill="#12492a"/><path d="M894 334h12v19h19v12h-19v19h-12v-19h-19v-12h19z" fill="#f4f1e4" stroke="none"/>
+    <circle cx="690" cy="433" r="27" fill="#f4f1e4"/><path d="M665 425h50v16h-50z" fill="#a3201a" stroke="none"/>
+    <circle cx="520" cy="507" r="27" fill="#f4f1e4"/><path d="M519 481a26 26 0 0 0 0 52z" fill="#1c1c1c" stroke="none"/>
+  </g>
+  <text x="60" y="596" font-family="Charter, Georgia, serif" font-size="30" fill="#171c17">Nine methods run on your own CSV or Excel history. Nothing is uploaded.</text>
+</svg>

@@ -50,7 +50,7 @@ test('docs: every page is plain HTML that loads nothing from another site, and i
     const html = page(name);
     assert.match(html, /Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'/, name);
     assert.doesNotMatch(html, /<script|<iframe|<form|\son[a-z]+=|style=/i, name);
-    for (const [, url] of html.matchAll(/(?:src|<link[^>]*href)="([^"]+)"/g)) assert.doesNotMatch(url, /^(https?:)?\/\//, `${name} loads ${url}`);
+    for (const [, url] of html.matchAll(/(?:src|<link rel="(?:stylesheet|icon)"[^>]*href)="([^"]+)"/g)) assert.doesNotMatch(url, /^(https?:)?\/\//, `${name} loads ${url}`);
     for (const [, url] of html.matchAll(/<a[^>]*href="([^"]+)"/g)) {
       if (/^https:\/\/(github\.com\/ragnar-lothbrok\/beatnaive|nodejs\.org)/.test(url) || url === '../') continue;
       const [file, anchor] = url.split('#');

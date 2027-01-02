@@ -67,7 +67,7 @@ python3 -m venv .venv
 - `src/backtest.js`: testing on the past, the verdict, ranges, unusual points.
 - `src/xlsx.js`: reading Excel workbooks. `src/stock.js`: when stock in hand may run out.
 - `src/export.js`: the CSV download. `src/index.js`: what the engine exports.
-- `src/app.js`, `src/chart.js`, `src/worker.js`, `index.html`, `style.css`: the page.
+- `src/app.js`, `src/chart.js`, `src/track.js`, `src/worker.js`, `index.html`, `theme.css`, `style.css`: the page. Colours go in `theme.css` only, in both the light and the dark block.
 - `bin/`: the command line tool and a small local server.
 - `test/`, `reference/`, `eval/`, `samples/`, `docs/`: tests, reference numbers, measurements, sample files, docs pages.
 

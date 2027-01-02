@@ -6,10 +6,13 @@ const MOST = 60; // series forecast in one go
 
 self.onmessage = async ({ data }) => {
   const { id, text, bytes, load, run } = data;
+  let asked = null; // what the page needs to offer the column pickers when the guess did not work
   try {
     const book = bytes ? await readWorkbook(bytes, { sheet: load.sheet }) : null;
     const table = book ? tableFromRows(book.rows) : readTable(text);
     const guess = guessColumns(table);
+    asked = { headers: table.headers, sheets: book?.names ?? null, sheet: book?.name ?? null, columns: { date: load.date ?? guess.date, values: load.values ?? guess.values, product: load.product === undefined ? guess.product : load.product },
+      questions: [], notes: [], preview: [], results: [] };
     const loaded = buildSeries(table, load);
     const base = { id, headers: table.headers, guess, columns: loaded.columns, questions: loaded.questions, notes: loaded.notes,
       settings: loaded.settings, indian: loaded.indian, unclosedQuote: table.unclosedQuote, sheets: book?.names ?? null, sheet: book?.name ?? null,
@@ -29,6 +32,6 @@ self.onmessage = async ({ data }) => {
     });
     self.postMessage({ ...base, done: true, results, left: loaded.series.length - picked.length });
   } catch (error) {
-    self.postMessage({ id, done: true, error: error.message });
+    self.postMessage({ ...asked, id, done: true, error: error.message });
   }
 };

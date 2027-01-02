@@ -1,0 +1,55 @@
+/* The racing form: newsprint, turf and a winning post. Every colour, size and speed used by the page and
+   the docs is set here. The switch in the masthead is three radio buttons read with :has(), so it needs no
+   script and saves nothing. The dark values stand twice: once for the system setting, once for the switch. */
+:root {
+  --paper: #e9ebdf; --sheet: #f6f7ef; --ink: #171c17; --ink2: #4a534a; --rule: #171c17; --hair: #c2c8b6;
+  --turf: #1b683a; --turf-soft: rgba(27, 104, 58, 0.2); --lane: #d3dfc8; --lane2: #c6d5b9; --edge: #7b8a73;
+  --post: #b3261e; --flag: #855400; --link: #14532d; --button: #1b683a; --button-ink: #ffffff; --code: #dfe3d3;
+
+  --slab: Rockwell, "Roboto Slab", "Bookman Old Style", Georgia, "Noto Serif", serif;
+  --text: Charter, "Bitstream Charter", "Iowan Old Style", Georgia, "Noto Serif", serif;
+  --tight: "Avenir Next Condensed", "Roboto Condensed", "Arial Narrow", "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --s1: 0.25rem; --s2: 0.5rem; --s3: 1rem; --s4: 1.5rem; --s5: 2.5rem;
+  --corner: 2px; --quick: 160ms; --run: 700ms;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(#theme-light:checked)) {
+    --paper: #0d1410; --sheet: #141d17; --ink: #edf0e2; --ink2: #aeb9aa; --rule: #8b9888; --hair: #334037;
+    --turf: #67c988; --turf-soft: rgba(103, 201, 136, 0.24); --lane: #1f3527; --lane2: #192b20; --edge: #6f8072;
+    --post: #ff8f7a; --flag: #e6b450; --link: #9adfb0; --button: #67c988; --button-ink: #0d1410; --code: #213028;
+    color-scheme: dark;
+  }
+}
+:root:has(#theme-dark:checked) {
+  --paper: #0d1410; --sheet: #141d17; --ink: #edf0e2; --ink2: #aeb9aa; --rule: #8b9888; --hair: #334037;
+  --turf: #67c988; --turf-soft: rgba(103, 201, 136, 0.24); --lane: #1f3527; --lane2: #192b20; --edge: #6f8072;
+  --post: #ff8f7a; --flag: #e6b450; --link: #9adfb0; --button: #67c988; --button-ink: #0d1410; --code: #213028;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 1.0625rem/1.5 var(--text); }
+a { color: var(--link); text-underline-offset: 0.15em; }
+h1, h2, h3 { font-family: var(--slab); line-height: 1.15; text-wrap: balance; }
+:is(a, button, select, input, textarea, summary):focus-visible { outline: 3px solid var(--post); outline-offset: 2px; }
+.quiet { color: var(--ink2); font-size: 0.95rem; }
+
+.masthead { max-width: 78rem; margin: 0 auto; padding: var(--s3) var(--s3) 0; }
+.masthead .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); padding-bottom: var(--s2); border-bottom: 5px double var(--rule); }
+.brand { font: 700 clamp(1.8rem, 4vw, 2.5rem)/1 var(--slab); letter-spacing: -0.03em; color: var(--ink); text-decoration: none; }
+.brand span { color: var(--turf); }
+.masthead nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s3); font: 600 1rem/1.2 var(--tight); }
+.masthead nav a { display: inline-flex; align-items: center; min-height: 2.5rem; color: var(--ink); }
+.masthead nav a[aria-current] { text-decoration-thickness: 3px; text-decoration-color: var(--turf); }
+.theme { display: inline-flex; margin: 0; padding: 0; border: 1px solid var(--edge); border-radius: var(--corner); }
+.theme legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.theme label { position: relative; display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0 0.7rem; cursor: pointer; }
+.theme label + label { border-left: 1px solid var(--edge); }
+.theme input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.theme label:has(:checked) { background: var(--ink); color: var(--paper); }
+.theme label:has(:focus-visible) { outline: 3px solid var(--post); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

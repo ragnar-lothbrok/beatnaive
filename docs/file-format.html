@@ -5,20 +5,47 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="description" content="The CSV layout beatnaive reads, and every column of the forecast CSV it writes.">
-<title>beatnaive file formats</title>
+<title>CSV and Excel format for a sales forecast | beatnaive</title>
+<meta name="description" content="Which date formats, number formats and layouts beatnaive reads from CSV files, Excel workbooks and pasted cells, and every column of the CSV it writes.">
+<link rel="canonical" href="https://ragnar-lothbrok.github.io/beatnaive/docs/file-format.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="beatnaive">
+<meta property="og:title" content="File formats">
+<meta property="og:description" content="Which date formats, number formats and layouts beatnaive reads from CSV files, Excel workbooks and pasted cells, and every column of the CSV it writes.">
+<meta property="og:url" content="https://ragnar-lothbrok.github.io/beatnaive/docs/file-format.html">
+<meta property="og:image" content="https://ragnar-lothbrok.github.io/beatnaive/docs/images/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Forecasting methods as runners on a track, each as far from the winning post as its average miss.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="File formats">
+<meta name="twitter:description" content="Which date formats, number formats and layouts beatnaive reads from CSV files, Excel workbooks and pasted cells, and every column of the CSV it writes.">
+<meta name="twitter:image" content="https://ragnar-lothbrok.github.io/beatnaive/docs/images/social-card.png">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../theme.css">
 <link rel="stylesheet" href="docs.css">
 </head>
 <body>
-<nav class="top" aria-label="Docs"><div>
-  <strong>beatnaive</strong>
-  <a href="index.html">Overview</a>
-  <a href="index.html#run">Run it locally</a>
-  <a href="file-format.html" aria-current="page">File formats</a>
-  <a href="cli.html">Command line</a>
-  <a href="api.html">Engine API</a>
-  <a href="../">Open the tool</a>
-</div></nav>
+<header class="masthead">
+  <div class="row">
+    <a class="brand" href="../" aria-label="beatnaive, open the tool">beat<span>naive</span></a>
+    <nav aria-label="Site">
+      <a href="../">Open the tool</a>
+      <fieldset class="theme"><legend>Colours</legend>
+        <label><input type="radio" name="theme" id="theme-auto" checked>Auto</label>
+        <label><input type="radio" name="theme" id="theme-light">Light</label>
+        <label><input type="radio" name="theme" id="theme-dark">Dark</label>
+      </fieldset>
+    </nav>
+  </div>
+  <nav class="top" aria-label="Docs">
+    <a href="index.html">Overview</a>
+    <a href="index.html#run">Run it locally</a>
+    <a href="file-format.html" aria-current="page">File formats</a>
+    <a href="cli.html">Command line</a>
+    <a href="api.html">Engine API</a>
+  </nav>
+</header>
 <main>
 <h1>File formats</h1>
 <p class="lead">What the file you load should look like, and what is in the file you download.</p>

@@ -1,6 +1,8 @@
 # beatnaive
 
-Forecast sales or any other numbers from a CSV or Excel file, and find out honestly whether the forecast is better than simply repeating the past. It runs in your browser. The file never leaves it.
+Free sales forecasting from a CSV or Excel file, in your browser. beatnaive forecasts sales, demand or any other numbers over time, backtests nine methods on your own history, and tells you honestly whether the forecast beats simply repeating last year (a naive forecast). The file never leaves your browser.
+
+![The tool on a made-up shop: a headline says seasonal smoothing beats repeating last year, above a track where each method stands as far from the winning post as its average miss](docs/screenshots/desktop-light.png)
 
 **Try it: https://ragnar-lothbrok.github.io/beatnaive/**
 
@@ -29,6 +31,7 @@ A forecast is an estimate made from past numbers. It is not financial or busines
 - [How the verdict is decided](#how-the-verdict-is-decided)
 - [Every option](#every-option)
 - [Use the engine in your own code](#use-the-engine-in-your-own-code)
+- [How it looks](#how-it-looks)
 - [Project layout](#project-layout)
 - [Measured results](#measured-results)
 - [Checked against other software](#checked-against-other-software)
@@ -82,7 +85,7 @@ flowchart TB
 
   subgraph Tab["One browser tab on your device"]
     Input["Your CSV or Excel file, or pasted cells"]
-    Page["Page: index.html, app.js, chart.js"]
+    Page["Page: index.html, app.js, chart.js, track.js"]
     Worker["Web Worker: worker.js"]
     EngineB["Engine: read, build series, test, forecast"]
     Download["Forecast CSV saved by you"]
@@ -113,7 +116,7 @@ The only arrow into the tab from outside carries the page's own files and the ma
 
 | Part | What it does | Where the code is |
 |---|---|---|
-| Page | Takes the file, drop or paste, asks the open questions, shows the verdict, chart, tables and stock view, and makes the download | `index.html`, `style.css`, `src/app.js`, `src/chart.js` |
+| Page | Takes the file, drop or paste, asks the open questions, shows the verdict, chart, tables and stock view, and makes the download | `index.html`, `theme.css`, `style.css`, `src/app.js`, `src/track.js`, `src/chart.js` |
 | Web Worker | Runs the reading and testing off the main thread so the page stays responsive; sends back questions, progress and results | `src/worker.js` |
 | Engine: reading | CSV text, numbers, dates, Excel workbooks; turns a table into evenly spaced series and returns questions it will not answer itself | `src/csv.js`, `src/dates.js`, `src/xlsx.js`, `src/load.js` |
 | Engine: methods | The three simple methods and the six models | `src/methods.js` |
@@ -530,10 +533,21 @@ console.log(result.forecast); // [{ step, value, low, high }, ...]
 
 There is no configuration file and no environment variable. `npm run serve -- 8377` serves the page on another port. Every setting is an option on the page, on the command line or in the function call. The full list of functions is in the [engine API](https://ragnar-lothbrok.github.io/beatnaive/docs/api.html) page (`docs/api.html`).
 
+## How it looks
+
+The page is laid out like a racing form. Every method is a runner on a turf track, and its distance from the red winning post is its average miss, so "does anything beat repeating the past?" is answered by who stands past the dashed line. The same numbers are in the table further down.
+
+| Dark | Phone |
+|---|---|
+| ![The same result in the dark theme](docs/screenshots/desktop-dark.png) | ![The track on a phone](docs/screenshots/phone.png) |
+
+Light and dark follow the system setting. The switch at the top right changes it for the open tab only: nothing is saved, so it goes back to the system setting when the page is opened again. All colours, type and spacing are in `theme.css`, used by the tool and the docs.
+
 ## Project layout
 
 ```
 index.html, style.css   the page
+theme.css               colours, type, spacing and motion, light and dark, for the page and the docs
 src/csv.js              reading CSV text and numbers
 src/dates.js            reading dates
 src/load.js             from a table to evenly spaced series, and the questions to ask
@@ -544,6 +558,7 @@ src/xlsx.js             reading Excel workbooks (.xlsx)
 src/stock.js            when stock in hand may run out
 src/index.js            what the engine exports
 src/app.js, chart.js    page logic and the chart
+src/track.js            the track of runners
 src/worker.js           runs the engine off the main thread
 bin/beatnaive.js        the command line tool
 bin/serve.js            a small local server for the page
@@ -551,10 +566,11 @@ samples/                made-up sample files
 test/                   the tests
 reference/              numbers from other software, and the script that made them
 eval/                   made-up series with known answers, and the measured results
-docs/                   the docs pages
+docs/                   the docs pages, screenshots and the preview picture
+sitemap.xml, robots.txt for search engines
 ```
 
-The engine (everything in `src/` except the page files `app.js`, `chart.js` and `worker.js`) does not touch the page or the file system, so it runs the same in a browser, a Web Worker and Node.
+The engine (everything in `src/` except the page files `app.js`, `chart.js`, `track.js` and `worker.js`) does not touch the page or the file system, so it runs the same in a browser, a Web Worker and Node.
 
 ## Measured results
 
@@ -586,7 +602,7 @@ The smoothing code is compared with `statsmodels` 0.15.0 and the slow-seller cod
 
 ## The tests
 
-`npm test` runs 63 tests with Node's own test runner, in about a second. They cover:
+`npm test` runs 68 tests with Node's own test runner, in about a second. They cover:
 
 - the reference values above;
 - no look-ahead: every method is only ever handed values from before its test point, and changing later values changes no earlier result;
@@ -599,6 +615,8 @@ The smoothing code is compared with `statsmodels` 0.15.0 and the slow-seller cod
 - the CSV export defuses formulas;
 - the command line tool on every sample, on a workbook and on standard input;
 - the page's content security policy, and that the code uses no browser storage;
+- the look: text contrast on every background in both themes, the light and dark switch, and that the track matches the measured misses;
+- search details: every page has its own title, description, address and preview picture, and the site map lists them all;
 - the docs: every exported function, command line option, method and CSV column is documented, and nothing is documented that does not exist.
 
 To run one file: `node --test test/load.test.js`. `npm run samples` remakes the sample files and `npm run measure` remakes the measured results (about two and a half minutes); both give the same files every time.

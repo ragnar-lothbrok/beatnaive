@@ -5,52 +5,141 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="description" content="Forecast sales from a CSV or Excel file in your browser, and find out honestly whether the forecast is better than repeating the past.">
-<title>beatnaive: is your forecast better than repeating the past?</title>
+<title>Sales forecast from CSV or Excel, tested | beatnaive</title>
+<meta name="description" content="Free sales forecasting in your browser. Load a CSV or Excel file and see if the forecast really beats repeating last year. Nothing is uploaded.">
+<link rel="canonical" href="https://ragnar-lothbrok.github.io/beatnaive/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="beatnaive">
+<meta property="og:title" content="Is your sales forecast better than repeating the past?">
+<meta property="og:description" content="Load a CSV or Excel file. Nine methods run on your own history, and you see whether any of them beats repeating last year. Nothing is uploaded.">
+<meta property="og:url" content="https://ragnar-lothbrok.github.io/beatnaive/">
+<meta property="og:image" content="https://ragnar-lothbrok.github.io/beatnaive/docs/images/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Forecasting methods as runners on a track, each as far from the winning post as its average miss.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Is your sales forecast better than repeating the past?">
+<meta name="twitter:description" content="Nine methods run on your own history. See whether any of them beats repeating last year. Nothing is uploaded.">
+<meta name="twitter:image" content="https://ragnar-lothbrok.github.io/beatnaive/docs/images/social-card.png">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "beatnaive",
+  "url": "https://ragnar-lothbrok.github.io/beatnaive/",
+  "description": "Forecasts sales or other numbers from a CSV or Excel file in the browser, and tests whether the forecast beats repeating the past.",
+  "applicationCategory": "BusinessApplication",
+  "operatingSystem": "Any",
+  "browserRequirements": "A current browser with JavaScript",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "license": "https://github.com/ragnar-lothbrok/beatnaive/blob/main/LICENSE",
+  "codeRepository": "https://github.com/ragnar-lothbrok/beatnaive"
+}
+</script>
 </head>
 <body>
-<header>
-  <h1>beatnaive</h1>
-  <p class="lead">Forecast sales or any other numbers from a CSV or Excel file, and find out whether the forecast is really better than repeating the past.</p>
-  <p class="quiet">Your file is read inside this browser tab. Nothing is uploaded and nothing is saved. A forecast is an estimate from past numbers, not advice.</p>
+<header class="masthead">
+  <div class="row">
+    <a class="brand" href="./">beat<span>naive</span></a>
+    <nav aria-label="Site">
+      <a href="docs/">Docs</a>
+      <a href="https://github.com/ragnar-lothbrok/beatnaive">Source</a>
+      <fieldset class="theme"><legend>Colours</legend>
+        <label><input type="radio" name="theme" id="theme-auto" checked>Auto</label>
+        <label><input type="radio" name="theme" id="theme-light">Light</label>
+        <label><input type="radio" name="theme" id="theme-dark">Dark</label>
+      </fieldset>
+    </nav>
+  </div>
 </header>
+<div class="intro">
+  <h1>Is your sales forecast better than repeating the past?</h1>
+  <p>Load your own numbers and nine methods run on your history. Your file stays in this browser tab: nothing is uploaded and nothing is saved.</p>
+</div>
 <main>
   <section id="load" aria-labelledby="load-title">
-    <h2 id="load-title">1. Choose a file</h2>
-    <p>A CSV or Excel (.xlsx) file with a date column and one or more number columns, or one row per date and product. Daily, weekly or monthly.</p>
+    <h2 id="load-title">Load your numbers</h2>
     <div id="drop">
       <label class="button" for="file">Choose a CSV or Excel file</label>
       <input id="file" type="file" accept=".csv,.tsv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
       <span class="quiet">or drop it here</span>
     </div>
+    <p id="samples">Or try a made-up sample: </p>
     <details id="paste-box">
       <summary>Or paste cells copied from a spreadsheet</summary>
       <label for="paste">Select the cells in your spreadsheet, headings included, copy them, and paste them here.</label>
       <textarea id="paste" rows="6" spellcheck="false" autocomplete="off"></textarea>
       <button type="button" id="use-paste">Use these numbers</button>
     </details>
-    <p class="quiet" id="samples">Or try a made-up sample: </p>
   </section>
   <p id="error" role="alert" hidden></p>
   <section id="setup" aria-labelledby="setup-title" hidden>
-    <h2 id="setup-title">2. Check how it was read</h2>
+    <h2 id="setup-title">How the file was read</h2>
+    <p id="read-line"></p>
     <div id="questions"></div>
-    <div id="check"></div>
+    <div id="left-out"></div>
+    <div class="folds">
+    <details id="check-box">
+      <summary id="check-title">What was found in the file</summary>
+      <div id="check"></div>
+    </details>
     <details id="options">
       <summary>Columns and options</summary>
       <div class="grid" id="fields"></div>
     </details>
+    </div>
   </section>
   <section id="results" aria-labelledby="results-title" hidden>
-    <h2 id="results-title">3. Forecast</h2>
+    <h2 id="results-title">Forecast</h2>
     <p id="busy" role="status" hidden></p>
     <div id="all"></div>
     <div id="one"></div>
   </section>
+
+  <article class="about">
+    <div>
+      <h2>What this tool does</h2>
+      <p>beatnaive makes a sales forecast from a spreadsheet and then checks it. It goes back through your own history, forecasts from many past dates using only what was known then, and measures how far off each method was. If nothing is clearly better than repeating last year, last month or the average, it says so.</p>
+      <p>It is for shop owners and small teams deciding how much to order, for anyone handed a forecast who wants to know if it is worth anything, and for developers who want a small forecasting engine with no dependencies.</p>
+    </div>
+    <div>
+      <h2>How to use it</h2>
+      <ol>
+        <li>Have one column of dates and one or more columns of numbers, or one row per date and product. Daily, weekly or monthly.</li>
+        <li>Choose the CSV or Excel (.xlsx) file, drop it in, or paste the cells.</li>
+        <li>Answer the question if it asks one, such as which way round a date is or what an empty day means.</li>
+        <li>Read the headline and the track. The nearer a method is to the post, the smaller its average miss.</li>
+        <li>Type in the stock you have to see when it may run out, and download the forecast as CSV.</li>
+      </ol>
+    </div>
+    <div>
+      <h2>How do I know if a sales forecast is any good?</h2>
+      <p>Compare it with something that takes no skill, such as the same month last year. A forecast that misses by 10% sounds fine until you find that copying last year misses by 8%. That comparison is the whole point of this tool.</p>
+    </div>
+    <div>
+      <h2>What is a naive forecast?</h2>
+      <p>One that repeats the past: the last number, or the same period last season. It costs nothing and is often hard to beat, which is why every method here has to beat it before it is recommended.</p>
+    </div>
+    <div>
+      <h2>How much sales history do I need?</h2>
+      <p>For a yearly pattern, at least two full years, and three or more is better. With less, the tool still shows an estimate but tells you there is not enough history to judge it, and leaves out the range.</p>
+    </div>
+    <div>
+      <h2>Is my sales data uploaded anywhere?</h2>
+      <p>No. The file is read and worked on inside the browser tab. The page cannot send it to another site, because its security policy blocks that, and it saves nothing. Closing the tab forgets everything.</p>
+    </div>
+    <div>
+      <h2>Can I rely on the forecast?</h2>
+      <p>It is an estimate from past numbers, not advice. It knows nothing about a new competitor, a price change or a festival on a new date. The range shows how far off the method has been before, and the tool reports how often such ranges held.</p>
+    </div>
+  </article>
 </main>
 <footer>
-  <p><a href="docs/">What this is and how it works</a>. <a href="https://github.com/ragnar-lothbrok/beatnaive">Source, methods and measured results on GitHub</a>. MIT licence.</p>
+  <p><a href="docs/">What this is and how it works</a>. <a href="https://github.com/ragnar-lothbrok/beatnaive">Source, methods and measured results on GitHub</a>. MIT licence. All samples are made up.</p>
 </footer>
 <script type="module" src="src/app.js"></script>
 </body>

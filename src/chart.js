@@ -45,10 +45,10 @@ function paint(host, { labels, values, ahead, forecast, unusual, format, title, 
   const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': `${title}. The table below has the forecast numbers.` });
 
   for (const t of ticks) {
-    root.append(svg('line', { x1: left, x2: W - right, y1: y(t), y2: y(t), stroke: 'var(--grid)', 'stroke-width': 1 }));
+    root.append(svg('line', { x1: left, x2: W - right, y1: y(t), y2: y(t), stroke: 'var(--hair)', 'stroke-width': 1 }));
     root.append(svg('text', { x: left - 6, y: y(t) + 4, 'text-anchor': 'end' }, format(t)));
   }
-  root.append(svg('line', { x1: left, x2: W - right, y1: y(low), y2: y(low), stroke: 'var(--axis)', 'stroke-width': 1 }));
+  root.append(svg('line', { x1: left, x2: W - right, y1: y(low), y2: y(low), stroke: 'var(--rule)', 'stroke-width': 1.5 }));
   const every = Math.ceil(points.length / Math.max(2, Math.floor((W - left) / 110)));
   for (let i = 0; i < points.length; i += every) {
     if (x(i) > W - right - 34) continue;
@@ -59,8 +59,8 @@ function paint(host, { labels, values, ahead, forecast, unusual, format, title, 
   if (forecast.length && forecast[0].low !== null) {
     const upper = forecast.map((f, i) => `${x(firstAhead + i)},${y(f.high)}`);
     const lower = forecast.map((f, i) => `${x(firstAhead + i)},${y(f.low)}`).reverse();
-    if (forecast.length === 1) root.append(svg('line', { x1: x(firstAhead), x2: x(firstAhead), y1: y(forecast[0].high), y2: y(forecast[0].low), stroke: 'var(--blue-soft)', 'stroke-width': 10, 'stroke-linecap': 'round' }));
-    else root.append(svg('polygon', { points: [...upper, ...lower].join(' '), fill: 'var(--blue-soft)' }));
+    if (forecast.length === 1) root.append(svg('line', { x1: x(firstAhead), x2: x(firstAhead), y1: y(forecast[0].high), y2: y(forecast[0].low), stroke: 'var(--turf-soft)', 'stroke-width': 10, 'stroke-linecap': 'round' }));
+    else root.append(svg('polygon', { points: [...upper, ...lower].join(' '), fill: 'var(--turf-soft)' }));
   }
   // The past, broken where numbers are missing.
   let d = '', pen = false;
@@ -69,19 +69,19 @@ function paint(host, { labels, values, ahead, forecast, unusual, format, title, 
     d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`;
     pen = true;
   });
-  root.append(svg('path', { d, fill: 'none', stroke: 'var(--blue)', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+  root.append(svg('path', { d, fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
   past.forEach((p, i) => { // a lone number between two missing ones would not show as a line
-    if (p.value !== null && (past[i - 1]?.value ?? null) === null && (past[i + 1]?.value ?? null) === null) root.append(svg('circle', { cx: x(i), cy: y(p.value), r: 2.5, fill: 'var(--blue)' }));
+    if (p.value !== null && (past[i - 1]?.value ?? null) === null && (past[i + 1]?.value ?? null) === null) root.append(svg('circle', { cx: x(i), cy: y(p.value), r: 2.5, fill: 'var(--ink)' }));
   });
   const lastSeen = past.findLast(p => p.value !== null);
   const lead = lastSeen ? `M${x(past.indexOf(lastSeen)).toFixed(1)},${y(lastSeen.value).toFixed(1)}` : '';
-  root.append(svg('path', { d: lead + forecast.map((f, i) => `${lead || i ? 'L' : 'M'}${x(firstAhead + i).toFixed(1)},${y(f.value).toFixed(1)}`).join(''), fill: 'none', stroke: 'var(--blue)', 'stroke-width': 2, 'stroke-dasharray': '5 4', 'stroke-linejoin': 'round' }));
-  if (forecast.length === 1) root.append(svg('circle', { cx: x(firstAhead), cy: y(forecast[0].value), r: 4, fill: 'var(--blue)', stroke: 'var(--surface)', 'stroke-width': 2 }));
-  for (const u of unusual) if (u.index >= from) root.append(svg('circle', { cx: x(u.index - from), cy: y(u.value), r: 5.5, fill: 'var(--surface)', stroke: 'var(--warn)', 'stroke-width': 2 }));
+  root.append(svg('path', { d: lead + forecast.map((f, i) => `${lead || i ? 'L' : 'M'}${x(firstAhead + i).toFixed(1)},${y(f.value).toFixed(1)}`).join(''), fill: 'none', stroke: 'var(--turf)', 'stroke-width': 3, 'stroke-linejoin': 'round' }));
+  if (forecast.length === 1) root.append(svg('circle', { cx: x(firstAhead), cy: y(forecast[0].value), r: 4, fill: 'var(--turf)', stroke: 'var(--paper)', 'stroke-width': 2 }));
+  for (const u of unusual) if (u.index >= from) root.append(svg('circle', { cx: x(u.index - from), cy: y(u.value), r: 5.5, fill: 'var(--paper)', stroke: 'var(--post)', 'stroke-width': 2 }));
 
   // hover and touch: a line and a small box with the numbers
-  const cross = svg('line', { y1: top, y2: H - bottom, stroke: 'var(--axis)', 'stroke-width': 1, visibility: 'hidden' });
-  const dot = svg('circle', { r: 4, fill: 'var(--blue)', stroke: 'var(--surface)', 'stroke-width': 2, visibility: 'hidden' });
+  const cross = svg('line', { y1: top, y2: H - bottom, stroke: 'var(--edge)', 'stroke-width': 1, visibility: 'hidden' });
+  const dot = svg('circle', { r: 4, fill: 'var(--turf)', stroke: 'var(--paper)', 'stroke-width': 2, visibility: 'hidden' });
   root.append(cross, dot);
   const tip = document.createElement('div');
   tip.className = 'tip';
